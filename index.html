@@ -16,6 +16,8 @@ pre{white-space:pre-wrap;font-size:13px}
 <button data-mode="A">A: preview 1080p</button>
 <button data-mode="B">B: preview 12 MP</button>
 <button data-mode="C">C: 1080p, naik ke 12 MP saat jepret</button>
+<button data-mode="D">D: 12 MP, takePhoto tanpa parameter</button>
+<button data-mode="E">E: 12 MP, ambil frame video</button>
 <button id="share" disabled>Simpan (Share → Simpan Gambar)</button>
 <pre id="log"></pre>
 <img id="out" alt="">
@@ -42,15 +44,26 @@ async function shoot(mode) {
   buttons.forEach(b => b.disabled = true);
   share.disabled = true;
   try {
-    if (!('ImageCapture' in window)) throw new Error('ImageCapture tidak tersedia');
-    const track = await open(mode === 'B' ? FULL : LOW);
+    if (mode !== 'E' && !('ImageCapture' in window)) throw new Error('ImageCapture tidak tersedia');
+    const track = await open('BDE'.includes(mode) ? FULL : LOW);
+    log(`${mode}: stream siap ${v.videoWidth}x${v.videoHeight}`);
     const start = performance.now();
     if (mode === 'C') {
       await track.applyConstraints(FULL);
       await new Promise(r => setTimeout(r, 800));
     }
     const s = track.getSettings();
-    const blob = await new ImageCapture(track).takePhoto({ imageWidth: 4032, imageHeight: 3024 });
+    let blob;
+    if (mode === 'E') {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('toBlob kosong')), 'image/jpeg', 0.95));
+    } else {
+      const capture = new ImageCapture(track);
+      blob = await (mode === 'D' ? capture.takePhoto() : capture.takePhoto({ imageWidth: 4032, imageHeight: 3024 }));
+    }
     const ms = Math.round(performance.now() - start);
     file = new File([blob], `tes-${mode}.jpg`, { type: blob.type });
     URL.revokeObjectURL(out.src);
