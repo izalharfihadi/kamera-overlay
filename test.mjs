@@ -4,8 +4,27 @@ import assert from 'node:assert/strict';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const core = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
-const { chamfer, refEdges, classify, goldenSpiral } =
-  new Function(core + 'return { chamfer, refEdges, classify, goldenSpiral };')();
+const { chamfer, refEdges, classify, goldenSpiral, snapGuides } =
+  new Function(core + 'return { chamfer, refEdges, classify, goldenSpiral, snapGuides };')();
+
+// Magnet garis bantu, bingkai 300×400.
+{
+  const S = (cx, cy, hw, hh, edges = true) => snapGuides(cx, cy, hw, hh, 300, 400, edges);
+  // Foto 3:4 setelah Reset: pusat + empat tepi.
+  assert.deepEqual(S(150, 200, 150, 200), { dx: 0, dy: 0, v: [150, 0, 300], h: [200, 0, 400] });
+  // Meleset 4 px → ditarik magnet ke tengah.
+  assert.deepEqual(S(154, 197, 50, 50), { dx: -4, dy: 3, v: [150], h: [200] });
+  // Meleset 10 px (> 6) → bebas, tanpa garis.
+  assert.deepEqual(S(160, 210, 50, 50), { dx: 0, dy: 0, v: [], h: [] });
+  // Tepi kiri 5 px dari tepi bingkai → magnet ke tepi.
+  assert.deepEqual(S(55, 300, 50, 50), { dx: -5, dy: 0, v: [0], h: [] });
+  // Referensi miring: tepi diabaikan, pusat tetap.
+  assert.deepEqual(S(53, 202, 50, 50, false), { dx: 0, dy: -2, v: [], h: [200] });
+  // Foto 16:9 di tengah: kiri-kanan pas, atas-bawah tidak.
+  assert.deepEqual(S(150, 200, 150, 84.4), { dx: 0, dy: 0, v: [150, 0, 300], h: [200] });
+  // Dua kandidat dalam jangkauan → yang terdekat menang.
+  assert.equal(S(146, 200, 148, 50).dx, 2); // kiri -2→0 (+2) mengalahkan pusat 146→150 (+4) dan kanan 294→300 (+6)
+}
 
 // Chamfer 3-4 dari satu titik.
 {

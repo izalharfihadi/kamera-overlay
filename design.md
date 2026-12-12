@@ -104,6 +104,7 @@ Overlay adalah elemen `<img>` (atau `<canvas>` untuk outline) yang diposisikan a
   - 1 jari: geser.
   - 2 jari: zoom (rasio jarak) + putar (selisih sudut), titik tengah sebagai pivot.
 - Batas: scale 0,2–5. Rotasi bebas, snap ke kelipatan 90° jika dalam ±3°.
+- **Magnet + garis bantu** (v1.2.0): saat menggeser, pusat referensi ditarik ke pusat bingkai, dan tepinya ke tepi bingkai, jika dalam ±6 pt. Garis kuning `#ffd60a` muncul di tiap posisi yang pas: garis tegak di tengah/kiri/kanan, garis datar di tengah/atas/bawah. Garis hanya tampil selama jari menyentuh; setelah Reset tampil 1 s. Tepi hanya dinilai saat rotasi tepat kelipatan 90°. Zoom tidak dimagnet. Magnet dihitung dari posisi jari mentah, sehingga keluar dari magnet cukup menggeser > 6 pt.
 - **Kunci**: abaikan semua gestur pada overlay. Status kunci disimpan di IndexedDB.
 - Tombol reset transform.
 - Simpan transform ke IndexedDB dengan debounce 300 ms setelah gestur berakhir.

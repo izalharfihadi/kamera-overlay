@@ -31,6 +31,8 @@ button:disabled{opacity:.4}
 #grid{inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 0 1px rgba(0,0,0,.6));z-index:2}
 #grid *{fill:none;stroke:rgba(255,255,255,.6);stroke-width:1;vector-effect:non-scaling-stroke}
 #grid .cut{opacity:.35}
+#guides{inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#guides line{stroke:#ffd60a;stroke-width:2}
 #count{inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;text-shadow:0 0 12px #000;pointer-events:none;z-index:3}
 #score{right:6px;top:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.5);font-size:12px;z-index:3;pointer-events:none}
 #warn,#msg{left:8px;right:8px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.7);text-align:center;z-index:3;pointer-events:none}
@@ -64,6 +66,7 @@ button:disabled{opacity:.4}
   <img id="outline" class="ov" alt="" hidden>
   <canvas id="match" width="240" height="320" hidden></canvas>
   <svg id="grid" preserveAspectRatio="none"></svg>
+  <svg id="guides" aria-hidden="true"></svg>
   <div id="score" hidden></div>
   <div id="warn" hidden></div>
   <div id="msg" hidden></div>
@@ -232,6 +235,21 @@ function goldenSpiral(n = 10) {
   return { d, cuts };
 }
 
+// Magnet pusat/tepi referensi ke pusat/tepi bingkai, dalam px. cx,cy = pusat referensi; hw,hh = setengah
+// lebar/tinggi tampilnya; edges = false saat referensi miring (tepinya tidak sejajar bingkai).
+// Hasil: geseran magnet (dx, dy) dan posisi garis bantu yang pas (v = garis tegak di x, h = garis datar di y).
+function snapGuides(cx, cy, hw, hh, W, H, edges, M = 6) {
+  const axis = (c, half, L) => {
+    const cand = edges ? [[c, L / 2], [c - half, 0], [c + half, L]] : [[c, L / 2]];
+    let d = Infinity;
+    for (const [p, g] of cand) if (Math.abs(g - p) <= M && Math.abs(g - p) < Math.abs(d)) d = g - p;
+    if (d === Infinity) d = 0;
+    return [d, cand.filter(([p, g]) => Math.abs(p + d - g) < 0.5).map(([, g]) => g)];
+  };
+  const [dx, v] = axis(cx, hw, W), [dy, h] = axis(cy, hh, H);
+  return { dx, dy, v, h };
+}
+
 function sharpness({ data: d, width: w, height: h }) {
   const g = gray(d, w * h);
   let sum = 0, sq = 0, n = 0;
@@ -249,7 +267,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
-const VERSION = '1.1.1'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
+const VERSION = '1.2.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
@@ -403,13 +421,32 @@ function applyTransform() { if (cur) { placeEl(refImg); placeEl(outImg); } }
 new ResizeObserver(applyTransform).observe(box);
 
 const pts = new Map();
-let rawRot = 0;
+let rawRot = 0, guideT;
+const raw = { x: 0, y: 0 }; // posisi mengikuti jari sebelum magnet; ditampilkan = raw + magnet
 const SNAP = 3 * Math.PI / 180, Q = Math.PI / 2;
 const snap = r => { const n = Math.round(r / Q) * Q; return Math.abs(r - n) <= SNAP ? n : r; };
+const guidesSvg = $('guides');
+const clearGuides = () => { guidesSvg.innerHTML = ''; };
+// Terapkan magnet ke posisi raw dan gambar garis bantu kuning yang pas.
+function snapAndGuide(W, H) {
+  const t = cur.transform, f = Math.min(W / cur.width, H / cur.height) * t.scale;
+  const quarter = Math.round(t.rotation / Q), straight = Math.abs(t.rotation - quarter * Q) < 1e-9;
+  let hw = cur.width * f / 2, hh = cur.height * f / 2;
+  if (quarter & 1) [hw, hh] = [hh, hw];
+  const g = snapGuides(W / 2 + raw.x * W, H / 2 + raw.y * H, hw, hh, W, H, straight);
+  t.x = raw.x + g.dx / W; t.y = raw.y + g.dy / H;
+  const at = (p, L) => Math.min(L - 1, Math.max(1, p)); // garis tepi digeser 1 px ke dalam agar terlihat
+  guidesSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  guidesSvg.innerHTML = g.v.map(x => `<line x1="${at(x, W)}" y1="0" x2="${at(x, W)}" y2="${H}"/>`).join('')
+    + g.h.map(y => `<line x1="0" y1="${at(y, H)}" x2="${W}" y2="${at(y, H)}"/>`).join('');
+}
 box.addEventListener('pointerdown', e => {
   if (!cur || cur.locked) return;
   box.setPointerCapture(e.pointerId);
-  if (!pts.size) { rawRot = cur.transform.rotation; gesturing = true; applyMode(); }
+  if (!pts.size) {
+    rawRot = cur.transform.rotation; raw.x = cur.transform.x; raw.y = cur.transform.y;
+    gesturing = true; clearTimeout(guideT); clearGuides(); applyMode();
+  }
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
 box.addEventListener('pointermove', e => {
@@ -435,16 +472,18 @@ box.addEventListener('pointermove', e => {
   da = r - t.rotation;
   // Pusat baru: titik di bawah titik tengah jari tetap di bawah jari (pivot).
   const rect = box.getBoundingClientRect(), W = rect.width, H = rect.height;
-  const vx = rect.left + W / 2 + t.x * W - m0.x, vy = rect.top + H / 2 + t.y * H - m0.y;
+  const vx = rect.left + W / 2 + raw.x * W - m0.x, vy = rect.top + H / 2 + raw.y * H - m0.y;
   const c = Math.cos(da) * k, sn = Math.sin(da) * k;
-  t.x = (m1.x + vx * c - vy * sn - rect.left - W / 2) / W;
-  t.y = (m1.y + vx * sn + vy * c - rect.top - H / 2) / H;
+  raw.x = (m1.x + vx * c - vy * sn - rect.left - W / 2) / W;
+  raw.y = (m1.y + vx * sn + vy * c - rect.top - H / 2) / H;
   t.scale = s; t.rotation = r;
+  snapAndGuide(W, H);
   applyTransform();
 });
 function pointerEnd(e) {
   if (!pts.delete(e.pointerId) || pts.size) return;
   gesturing = false;
+  clearGuides();
   applyMode(); saveSoon(); prepMatch();
 }
 box.addEventListener('pointerup', pointerEnd);
@@ -455,6 +494,9 @@ $('lockBtn').onclick = () => { if (!cur) return; cur.locked = !cur.locked; apply
 $('resetBtn').onclick = () => {
   if (!cur) return;
   cur.transform = { x: 0, y: 0, scale: 1, rotation: 0 };
+  raw.x = raw.y = 0;
+  snapAndGuide(box.clientWidth, box.clientHeight); // tanda posisi sudah pas, tampil sebentar
+  clearTimeout(guideT); guideT = setTimeout(clearGuides, 1000);
   applyTransform(); saveRef(); prepMatch();
 };
 
