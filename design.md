@@ -128,7 +128,57 @@ Dihitung sekali saat referensi dipilih, pada salinan sisi panjang 960 px:
 
 Diadaptasi dari Photo Re-Enactor (MIT, `ttomohisa/htmlapps-photo-re-enactor`); cantumkan atribusi di kode.
 
-### 6.4 Cadangan WebGL
+### 6.4 Grid komposisi
+
+Satu `<svg>` absolut di atas video **dan** overlay, ukuran = kontainer 3:4, `pointer-events: none` (gestur referensi tetap berfungsi). Tidak pernah ikut tersimpan di hasil foto maupun gabungan.
+
+| Jenis | Garis (koordinat relatif 0–1) |
+|---|---|
+| Mati | — |
+| Rule of thirds | x = 1/3, 2/3; y = 1/3, 2/3 |
+| Phi grid | x = 0,382, 0,618; y = 0,382, 0,618 |
+| Spiral emas (Fibonacci) | Lihat di bawah; 4 orientasi |
+| Diagonal | Dua diagonal sudut ke sudut + garis tegak lurus dari dua sudut lain ke diagonal (baroque/sinister) |
+| Silang tengah | x = 0,5; y = 0,5, panjang 6% sisi pendek |
+
+Gaya: `stroke: rgba(255,255,255,.6)`, lebar 1 px dengan `vector-effect: non-scaling-stroke`, ditambah bayangan gelap tipis (`filter: drop-shadow(0 0 1px rgba(0,0,0,.6))`) agar terlihat di area terang.
+
+**Spiral emas.** Dibuat di ruang emas portrait `viewBox="0 0 1 1.618"` dengan `preserveAspectRatio="none"`, sehingga **diregangkan** ke 3:4 (busur menjadi sedikit elips; disengaja). Algoritma: mulai dari persegi panjang emas penuh, ulangi 10 kali: potong persegi dari sisi yang bergiliran (atas → kanan → bawah → kiri); seperempat busur berjalan dari titik akhir busur sebelumnya ke sudut seberang dalam persegi itu; sisa persegi panjang menjadi input iterasi berikutnya. Gambar juga garis potong persegi (tipis, opacity 0,35) karena berguna sebagai panduan.
+
+```js
+// Ruang emas portrait 1 × 1,618. Persegi dipotong bergiliran atas → kanan → bawah → kiri.
+// Tiap busur berjalan dari titik akhir busur sebelumnya ke sudut seberang dalam perseginya.
+function goldenSpiral(n = 10) {
+  let r = { x: 0, y: 0, w: 1, h: 1.618 }, p = [0, 0], d = 'M0,0 ', cuts = [];
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(r.w, r.h);
+    const sq = [
+      [r.x, r.y],                 // atas
+      [r.x + r.w - s, r.y],       // kanan
+      [r.x, r.y + r.h - s],       // bawah
+      [r.x, r.y],                 // kiri
+    ][i % 4];
+    r = [
+      { x: r.x, y: r.y + s, w: r.w, h: r.h - s },
+      { x: r.x, y: r.y, w: r.w - s, h: r.h },
+      { x: r.x, y: r.y, w: r.w, h: r.h - s },
+      { x: r.x + s, y: r.y, w: r.w - s, h: r.h },
+    ][i % 4];
+    p = [2 * sq[0] + s - p[0], 2 * sq[1] + s - p[1]]; // sudut seberang
+    d += `A${s},${s} 0 0 1 ${p} `;
+    cuts.push({ x: sq[0], y: sq[1], s });             // untuk garis potong
+  }
+  return { d, cuts };
+}
+```
+
+Kesinambungan titik ujung busur sudah diverifikasi dengan skrip (10 iterasi, semua titik di dalam bingkai). Arah lengkung (`sweep-flag = 1`) sudah dicek secara hitungan: pusat tiap busur jatuh di sudut dalam perseginya. Tampilan di layar belum dilihat.
+
+**Orientasi spiral**: tombol siklus 4 posisi, diterapkan sebagai transform pada grup SVG: `scale(1,1)`, `scale(-1,1)`, `scale(1,-1)`, `scale(-1,-1)` (dengan translate yang sesuai), sehingga pusat spiral bisa di keempat kuadran.
+
+**Kontrol**: tombol grid di bar atas, tap = ganti jenis, tahan = ganti orientasi (hanya saat spiral). Jenis dan orientasi disimpan di `localStorage` (`grid.type`, `grid.orientation`).
+
+### 6.5 Cadangan WebGL
 
 Hanya jika uji §11 menunjukkan preview tersendat dengan `mix-blend-mode`. Satu `<canvas>` WebGL menggambar tekstur video + tekstur referensi dengan shader normal/difference/outline. Tidak diimplementasikan di awal.
 
@@ -208,7 +258,7 @@ Toggle "Simpan dengan overlay". Gambar frame 12 MP, lalu referensi dengan transf
 
 ```
 ┌──────────────────────┐
-│ [ref] [mode] [timer] │  bar atas
+│ [ref] [mode] [grid] [timer] │  bar atas
 ├──────────────────────┤
 │                      │
 │  video 3:4 + overlay │  area gestur
@@ -226,12 +276,12 @@ Target sentuh ≥ 44 pt. Semua teks UI dalam Bahasa Indonesia.
 | Tahap | Isi | Lulus jika (diuji di iPhone SE 2020) |
 |---|---|---|
 | 1 | Kamera 12 MP, pilih referensi, opacity, normal + difference, jepret E, Simpan | Preview tidak tersendat dengan overlay difference; resolusi tampil 3024×4032; hasil sejajar dengan yang terlihat |
-| 2 | Geser/zoom/putar, kunci, reset, persistensi IndexedDB, timer | Referensi + posisi kembali setelah app ditutup dan dibuka; timer bisa dibatalkan |
+| 2 | Geser/zoom/putar, kunci, reset, persistensi IndexedDB, timer, grid | Referensi + posisi kembali setelah app ditutup dan dibuka; timer bisa dibatalkan; spiral menyambung di 4 orientasi dan grid tidak ada di hasil foto |
 | 3 | Outline, manifest, ikon, service worker | Bisa dibuka offline dari layar utama |
 | 4 | Pemilihan frame tertajam | ≤ 0,5 s per jepret; tidak crash setelah 20 jepret beruntun |
 | 5 | Jalur D opsional, gabungan overlay | D jatuh ke E saat gagal; gabungan sejajar dengan preview |
 
-Jika tahap 1 tersendat: coba §6.4 (WebGL). Jika masih tersendat: preview 1080p, naikkan ke 12 MP saat jepret (belum diuji untuk jalur E; perlu jeda stabilisasi).
+Jika tahap 1 tersendat: coba §6.5 (WebGL). Jika masih tersendat: preview 1080p, naikkan ke 12 MP saat jepret (belum diuji untuk jalur E; perlu jeda stabilisasi).
 
 ## 12. Pertanyaan terbuka
 
