@@ -15,7 +15,9 @@
 html,body{margin:0;height:100%;background:#000;color:#fff;font:15px -apple-system,system-ui,sans-serif;overscroll-behavior:none}
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bar{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 8px}
-button{min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;touch-action:manipulation}
+button{min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;touch-action:manipulation;white-space:nowrap}
+.bar:first-child{gap:4px;padding:6px 4px}
+.bar:first-child button{padding:0 7px}
 button[aria-pressed=true]{background:#facc15;color:#000}
 button:disabled{opacity:.4}
 #stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
@@ -51,6 +53,7 @@ button:disabled{opacity:.4}
   <button id="modeBtn"></button>
   <button id="gridBtn"></button>
   <button id="timerBtn"></button>
+  <button id="flipBtn" aria-label="Ganti kamera depan/belakang">⇄</button>
   <button id="setBtn" aria-label="Pengaturan">⚙︎</button>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
@@ -293,6 +296,7 @@ let gesturing = false;
 
 // ---------- camera
 let stream = null, wake = null, readyAt = Infinity, camToken = 0, busy = false;
+let facing = 'environment'; // selalu mulai dari kamera belakang
 async function openCamera() {
   const my = ++camToken;
   closeCamera();
@@ -300,7 +304,7 @@ async function openCamera() {
   try {
     s = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } },
+      video: { facingMode: { ideal: facing }, width: { ideal: 4032 }, height: { ideal: 3024 } },
     });
   } catch (e) { flash(`Kamera gagal: ${e.name}: ${e.message}`); return; }
   if (my !== camToken || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
@@ -308,9 +312,11 @@ async function openCamera() {
   video.srcObject = s;
   if (video.readyState < 1) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
   await video.play().catch(() => {});
-  const w = video.videoWidth, h = video.videoHeight, ok = w === 3024 && h === 4032;
-  $('camInfo').textContent = `Resolusi kamera: ${w}×${h}`;
-  $('warn').textContent = `Resolusi kamera ${w}×${h}, bukan 3024×4032`;
+  // Belakang wajib 12 MP; depan cukup portrait 3:4 (overlay, pencocokan, dan gabungan mengandalkan 3:4).
+  const w = video.videoWidth, h = video.videoHeight, back = facing === 'environment';
+  const ok = back ? w === 3024 && h === 4032 : w * 4 === h * 3;
+  $('camInfo').textContent = `Resolusi kamera ${back ? 'belakang' : 'depan'}: ${w}×${h}`;
+  $('warn').textContent = `Resolusi kamera ${w}×${h}, bukan ${back ? '3024×4032' : 'portrait 3:4'}`;
   $('warn').hidden = ok;
   readyAt = performance.now() + 1000; // stabilisasi eksposur sebelum jepret
   setTimeout(updateShutter, 1000);
@@ -323,6 +329,12 @@ function closeCamera() {
   updateShutter();
 }
 function updateShutter() { shutter.disabled = busy || !stream || performance.now() < readyAt; }
+$('flipBtn').onclick = () => {
+  if (busy) return;
+  cancelTimer();
+  facing = facing === 'environment' ? 'user' : 'environment';
+  openCamera();
+};
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { cancelTimer(); closeCamera(); } else openCamera();
 });

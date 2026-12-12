@@ -14,7 +14,7 @@ App kamera pribadi berbentuk PWA untuk satu perangkat. Satu foto referensi ditam
 | Penyimpanan hasil | App Foto lewat Web Share (`Share → Simpan Gambar`); diterima sebagai trade-off |
 | Laptop | Windows yang diblokir dari perangkat USB; jalur native/sideload tertutup |
 
-Di luar lingkup: multi-referensi/galeri, sinkronisasi cloud, petunjuk arah teks dan jepret otomatis berbasis kecocokan, metadata EXIF, kamera depan (boleh ditambah nanti).
+Di luar lingkup: multi-referensi/galeri, sinkronisasi cloud, petunjuk arah teks dan jepret otomatis berbasis kecocokan, metadata EXIF. Kamera depan tersedia lewat tombol ganti kamera (⇄); app selalu mulai dari kamera belakang dan preview depan tidak dicerminkan (yang terlihat = yang disimpan).
 
 ## 2. Hasil uji perangkat (11 Des 2026, `tes.html`)
 
