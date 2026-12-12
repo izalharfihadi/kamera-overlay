@@ -325,6 +325,7 @@ Toggle "Simpan dengan overlay". Gambar frame 12 MP, lalu referensi dengan transf
 - `<link rel="apple-touch-icon" href="icon-180.png">`, `<meta name="apple-mobile-web-app-capable" content="yes">`.
 - `sw.js`: cache-first untuk app shell, versi cache dinaikkan tiap rilis.
 - Belum terverifikasi: apakah izin kamera diminta ulang setiap kali app dibuka dari layar utama. Uji di tahap 3; jika mengganggu, pakai Safari biasa.
+- **Blur Liquid Glass di tepi atas** (iOS 26+): sistem menggambar blur ±38 pt di bawah status bar pada PWA layar utama, dan `env(safe-area-inset-top)` tidak memperhitungkannya. Solusi terpasang: bar ikon atas `position: sticky; top: 0` dengan latar hitam solid selebar layar. **Terverifikasi 12 Des 2026 di iPhone SE 2020, iOS 27.2 (v1.3.0): ikon jernih.** Jangan hapus sticky atau latar solid itu. Cadangan jika iOS mengubah perilaku: jarak `env(safe-area-inset-top) + 2.5rem` di `@media (display-mode: standalone)`.
 
 ## 10. UI
 
