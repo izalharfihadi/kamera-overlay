@@ -14,7 +14,7 @@ App kamera pribadi berbentuk PWA untuk satu perangkat. Satu foto referensi ditam
 | Penyimpanan hasil | App Foto lewat Web Share (`Share → Simpan Gambar`); diterima sebagai trade-off |
 | Laptop | Windows yang diblokir dari perangkat USB; jalur native/sideload tertutup |
 
-Di luar lingkup: multi-referensi/galeri, sinkronisasi cloud, penyejajaran otomatis, metadata EXIF, kamera depan (boleh ditambah nanti).
+Di luar lingkup: multi-referensi/galeri, sinkronisasi cloud, petunjuk arah teks dan jepret otomatis berbasis kecocokan, metadata EXIF, kamera depan (boleh ditambah nanti).
 
 ## 2. Hasil uji perangkat (11 Des 2026, `tes.html`)
 
@@ -115,6 +115,7 @@ Overlay adalah elemen `<img>` (atau `<canvas>` untuk outline) yang diposisikan a
 | Normal | `opacity: <slider>` | Pose, komposisi, foto ulang |
 | Difference | `mix-blend-mode: difference` + opacity | Cek posisi: area sejajar jadi gelap |
 | Garis tepi | Gambar outline PNG transparan + opacity | Menjiplak, menggambar |
+| Pencocokan garis | Canvas garis referensi berwarna hijau/kuning/merah, dihitung live (§6.4) | Foto ulang sudut sama, cek posisi benda |
 
 - Slider opacity 0–100%, default 50%. Mode dan opacity disimpan di `localStorage`.
 - Tombol tahan-untuk-sembunyikan overlay (lihat kamera saja selama ditekan).
@@ -128,7 +129,77 @@ Dihitung sekali saat referensi dipilih, pada salinan sisi panjang 960 px:
 
 Diadaptasi dari Photo Re-Enactor (MIT, `ttomohisa/htmlapps-photo-re-enactor`); cantumkan atribusi di kode.
 
-### 6.4 Grid komposisi
+### 6.4 Mode pencocokan garis
+
+Mode overlay keempat. Garis tepi referensi digambar berwarna menurut jaraknya ke garis tepi kamera live:
+
+| Warna | Jarak ke garis kamera terdekat (px, resolusi analisis) | Arti |
+|---|---|---|
+| Hijau `#22c55e` | ≤ 2 | Bertemu |
+| Kuning `#facc15` | 3–8 | Dekat |
+| Merah `#ef4444` | > 8, atau tidak ada garis kamera searah | Jauh |
+
+Tiga warna tegas, tanpa gradasi. Ambang (2 dan 8) adalah konstanta yang disetel saat uji perangkat.
+
+Tidak ada anchor. Semua garis referensi dinilai sendiri-sendiri; benda yang berpindah tetap merah sementara bagian yang tidak berubah menjadi hijau, dan pengguna yang menilai.
+
+**Resolusi analisis**: 240×320 (portrait, 3:4), sama untuk referensi dan kamera. 1 px ≈ 0,42% lebar.
+
+**Persiapan referensi (sekali, saat referensi dipilih atau transform berubah):**
+1. Render referensi **dengan transform overlay saat ini** (§6.1) ke canvas 240×320. Dengan begitu koordinat referensi dan kamera identik dan tidak perlu transformasi per frame.
+2. Grayscale → Sobel 3×3 (fungsi yang sama dengan §6.3).
+3. Simpan daftar piksel tepi: indeks, dan arah gradien yang dikuantisasi ke 4 bin (0°, 45°, 90°, 135°; arah 180° dianggap sama dengan 0°). Hanya piksel dengan magnitudo ≥ `T_REF` (awal: 72, sama dengan §6.3).
+4. Saat transform berubah (gestur berakhir), ulangi langkah 1–3. Selama gestur berlangsung, mode ini dijeda.
+
+**Per frame kamera (di Web Worker):**
+1. Thread utama: `drawImage(video, 0, 0, 240, 320)` ke `OffscreenCanvas` → `getImageData` → kirim buffer ke Worker sebagai *transferable*. Jangan kirim frame baru selama Worker masih sibuk (lewati frame, jangan antre).
+2. Worker: grayscale → Sobel. Piksel dengan magnitudo ≥ `T_CAM` (awal: 72) menjadi garis kamera, dipisah menjadi 4 peta biner menurut bin arah.
+3. Untuk setiap bin, hitung **distance transform chamfer 3-4** dua lintasan pada peta bin itu **digabung dengan dua bin tetangganya** (toleransi arah ±45°). Ini mencegah garis tegak dianggap cocok dengan garis mendatar, penyebab utama hijau palsu di area bertekstur.
+4. Untuk setiap piksel tepi referensi: jarak = nilai peta jarak bin arahnya ÷ 3 (satuan chamfer → px). Tentukan warna menurut tabel.
+5. **Penghalusan waktu**: warna per piksel tepi berubah hanya jika warna baru muncul pada 2 analisis berturut-turut.
+6. Kirim balik `Uint8Array` warna (0 = merah, 1 = kuning, 2 = hijau), satu per piksel tepi referensi, plus skor = persentase hijau.
+
+```js
+// Chamfer 3-4, dua lintasan. edges: Uint8Array (1 = garis). Hasil dalam satuan chamfer (÷3 ≈ px).
+function chamfer(edges, w, h, out /* Uint16Array */) {
+  const INF = 65535;
+  for (let i = 0; i < w * h; i++) out[i] = edges[i] ? 0 : INF;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let v = out[i];
+    if (x > 0) v = Math.min(v, out[i - 1] + 3);
+    if (y > 0) {
+      v = Math.min(v, out[i - w] + 3);
+      if (x > 0) v = Math.min(v, out[i - w - 1] + 4);
+      if (x < w - 1) v = Math.min(v, out[i - w + 1] + 4);
+    }
+    out[i] = v;
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x; let v = out[i];
+    if (x < w - 1) v = Math.min(v, out[i + 1] + 3);
+    if (y < h - 1) {
+      v = Math.min(v, out[i + w] + 3);
+      if (x < w - 1) v = Math.min(v, out[i + w + 1] + 4);
+      if (x > 0) v = Math.min(v, out[i + w - 1] + 4);
+    }
+    out[i] = v;
+  }
+}
+```
+
+Optimasi yang diizinkan: karena ambang terbesar 8 px (24 satuan chamfer), nilai boleh dipotong di 25; tidak perlu jarak yang lebih jauh.
+
+**Render**: `<canvas>` 240×320 di atas video, diregangkan ke ukuran kontainer dengan CSS (`image-rendering: auto`), tanpa transform CSS (referensi sudah ditransformasi di langkah persiapan 1). Tiap piksel tepi diisi warnanya via `ImageData`, lalu `putImageData`. Garis dipertebal 1 px (dilatasi 3×3 saat render) agar terbaca di layar. Opacity mengikuti slider overlay.
+
+**Skor**: persentase piksel tepi referensi yang hijau, ditampilkan sebagai angka kecil di pojok. Hanya informasi, tidak memblokir jepret.
+
+**Kondisi tidak bisa dinilai**: jika piksel tepi referensi < 1,5% area, tampilkan "Referensi kurang detail" dan nonaktifkan mode. Jika garis kamera < 1% area (gelap, polos, buram), semua garis tampil merah dengan pesan "Kamera kurang detail".
+
+**Target performa**: ≥ 10 analisis/detik di iPhone SE 2020, preview tetap lancar. Belum diukur. Jika tidak tercapai, urutan mitigasi: (1) turunkan resolusi analisis ke 180×240, (2) analisis setiap frame kedua, (3) pindahkan Sobel ke WebGL (§6.6), (4) baru pertimbangkan Rust/WASM untuk distance transform.
+
+Atribusi: konsep peta tepi dan pemrosesan di Worker terinspirasi dari Photo Re-Enactor (MIT); algoritma warna per garis dan distance transform tidak berasal dari repo itu.
+
+### 6.5 Grid komposisi
 
 Satu `<svg>` absolut di atas video **dan** overlay, ukuran = kontainer 3:4, `pointer-events: none` (gestur referensi tetap berfungsi). Tidak pernah ikut tersimpan di hasil foto maupun gabungan.
 
@@ -178,7 +249,7 @@ Kesinambungan titik ujung busur sudah diverifikasi dengan skrip (10 iterasi, sem
 
 **Kontrol**: tombol grid di bar atas, tap = ganti jenis, tahan = ganti orientasi (hanya saat spiral). Jenis dan orientasi disimpan di `localStorage` (`grid.type`, `grid.orientation`).
 
-### 6.5 Cadangan WebGL
+### 6.6 Cadangan WebGL
 
 Hanya jika uji §11 menunjukkan preview tersendat dengan `mix-blend-mode`. Satu `<canvas>` WebGL menggambar tekstur video + tekstur referensi dengan shader normal/difference/outline. Tidak diimplementasikan di awal.
 
@@ -277,11 +348,11 @@ Target sentuh ≥ 44 pt. Semua teks UI dalam Bahasa Indonesia.
 |---|---|---|
 | 1 | Kamera 12 MP, pilih referensi, opacity, normal + difference, jepret E, Simpan | Preview tidak tersendat dengan overlay difference; resolusi tampil 3024×4032; hasil sejajar dengan yang terlihat |
 | 2 | Geser/zoom/putar, kunci, reset, persistensi IndexedDB, timer, grid | Referensi + posisi kembali setelah app ditutup dan dibuka; timer bisa dibatalkan; spiral menyambung di 4 orientasi dan grid tidak ada di hasil foto |
-| 3 | Outline, manifest, ikon, service worker | Bisa dibuka offline dari layar utama |
+| 3 | Outline, mode pencocokan garis, manifest, ikon, service worker | Garis berubah hijau saat kamera sejajar dan merah saat digeser; garis tegak tidak hijau di atas garis mendatar; ≥ 10 analisis/detik dengan preview tetap lancar; bisa dibuka offline dari layar utama |
 | 4 | Pemilihan frame tertajam | ≤ 0,5 s per jepret; tidak crash setelah 20 jepret beruntun |
 | 5 | Jalur D opsional, gabungan overlay | D jatuh ke E saat gagal; gabungan sejajar dengan preview |
 
-Jika tahap 1 tersendat: coba §6.5 (WebGL). Jika masih tersendat: preview 1080p, naikkan ke 12 MP saat jepret (belum diuji untuk jalur E; perlu jeda stabilisasi).
+Jika tahap 1 tersendat: coba §6.6 (WebGL). Jika masih tersendat: preview 1080p, naikkan ke 12 MP saat jepret (belum diuji untuk jalur E; perlu jeda stabilisasi).
 
 ## 12. Pertanyaan terbuka
 
@@ -290,3 +361,5 @@ Jika tahap 1 tersendat: coba §6.5 (WebGL). Jika masih tersendat: preview 1080p,
 - Frame rate aktual stream 12 MP di SE 2020.
 - Tekanan memori `createImageBitmap` 12 MP berturut-turut.
 - Perilaku izin kamera pada PWA layar utama di iOS 27.
+- Ambang warna (2/8 px) dan ambang tepi (`T_REF`, `T_CAM`) untuk mode pencocokan garis.
+- Kecepatan analisis pencocokan garis di SE 2020 bersamaan dengan preview 12 MP.
