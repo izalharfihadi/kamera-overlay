@@ -16,7 +16,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px -apple-syste
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bar{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 8px}
 button{min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;touch-action:manipulation;white-space:nowrap}
-.bar:first-child{gap:4px;padding:6px 4px}
+/* Uji: WebKit (iOS 26+) dilaporkan melewati blur Liquid Glass di tepi atas PWA bila ada kotak sticky/fixed berlatar solid selebar layar di sana. */
+.bar:first-child{gap:4px;padding:6px 4px;position:sticky;top:0;z-index:5;background:#000}
 .bar:first-child button{padding:0 7px}
 button[aria-pressed=true]{background:#facc15;color:#000}
 button:disabled{opacity:.4}
@@ -248,7 +249,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
-const VERSION = '1.1.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
+const VERSION = '1.1.1'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
