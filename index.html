@@ -2,85 +2,673 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tes Kualitas Kamera</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Kamera Overlay</title>
 <style>
-body{font-family:-apple-system,sans-serif;margin:12px}
-video,img{width:100%;max-height:50vh;object-fit:contain;background:#000}
-button{font-size:17px;padding:12px;margin:4px 0;width:100%}
-pre{white-space:pre-wrap;font-size:13px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px -apple-system,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.bar{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 8px}
+button{min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;touch-action:manipulation}
+button[aria-pressed=true]{background:#facc15;color:#000}
+button:disabled{opacity:.4}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
+#box{position:relative;width:min(100cqw,75cqh);height:min(100cqh,133.333cqw);overflow:hidden;isolation:isolate;touch-action:none;background:#111}
+#box>*{position:absolute}
+#video{inset:0;width:100%;height:100%;object-fit:contain}
+.ov{left:0;top:0;max-width:none;transform-origin:0 0;will-change:transform;pointer-events:none}
+#match{inset:0;width:100%;height:100%;pointer-events:none}
+.hide .ov,.hide #match{visibility:hidden}
+#grid{inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 0 1px rgba(0,0,0,.6));z-index:2}
+#grid *{fill:none;stroke:rgba(255,255,255,.6);stroke-width:1;vector-effect:non-scaling-stroke}
+#grid .cut{opacity:.35}
+#count{inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;text-shadow:0 0 12px #000;pointer-events:none;z-index:3}
+#score{right:6px;top:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.5);font-size:12px;z-index:3;pointer-events:none}
+#warn,#msg{left:8px;right:8px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.7);text-align:center;z-index:3;pointer-events:none}
+#warn{top:6px;color:#facc15}
+#msg{bottom:8px}
+#opacity{flex:1}
+#opVal{width:3.5em;text-align:right}
+#shutter{width:72px;height:72px;border-radius:50%;background:#fff;border:5px solid #666}
+#result,#panel{position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#resImg{flex:1;min-height:0;width:100%;object-fit:contain}
+#resInfo{text-align:center;font-size:13px;color:#aaa;padding:4px}
+#panel{background:rgba(0,0,0,.92);padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;gap:14px}
+#panel label{display:flex;align-items:center;gap:10px;min-height:44px}
+#panel input{width:22px;height:22px}
+#panel p{margin:0;color:#aaa;font-size:13px}
 </style>
 </head>
 <body>
-<video id="v" playsinline muted autoplay></video>
-<button data-mode="A">A: preview 1080p</button>
-<button data-mode="B">B: preview 12 MP</button>
-<button data-mode="C">C: 1080p, naik ke 12 MP saat jepret</button>
-<button data-mode="D">D: 12 MP, takePhoto tanpa parameter</button>
-<button data-mode="E">E: 12 MP, ambil frame video</button>
-<button id="share" disabled>Simpan (Share → Simpan Gambar)</button>
-<pre id="log"></pre>
-<img id="out" alt="">
-<script>
-const LOW = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-const FULL = { width: { ideal: 4032 }, height: { ideal: 3024 } };
-const v = document.getElementById('v');
-const out = document.getElementById('out');
-const share = document.getElementById('share');
-const buttons = document.querySelectorAll('[data-mode]');
-const log = t => document.getElementById('log').textContent += t + '\n';
-let stream, file;
+<div class="bar">
+  <button id="refBtn">Referensi</button>
+  <button id="modeBtn"></button>
+  <button id="gridBtn"></button>
+  <button id="timerBtn"></button>
+  <button id="setBtn" aria-label="Pengaturan">⚙︎</button>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+<main id="stage"><div id="box">
+  <video id="video" playsinline muted autoplay></video>
+  <img id="ref" class="ov" alt="" hidden>
+  <img id="outline" class="ov" alt="" hidden>
+  <canvas id="match" width="240" height="320" hidden></canvas>
+  <svg id="grid" preserveAspectRatio="none"></svg>
+  <div id="score" hidden></div>
+  <div id="warn" hidden></div>
+  <div id="msg" hidden></div>
+  <div id="count" hidden></div>
+</div></main>
+<div>
+  <div class="bar"><input type="range" id="opacity" min="0" max="100" aria-label="Opacity overlay"><span id="opVal"></span></div>
+  <div class="bar">
+    <button id="lockBtn" aria-pressed="false">Kunci</button>
+    <button id="resetBtn">Reset</button>
+    <button id="shutter" aria-label="Jepret" disabled></button>
+    <button id="holdBtn">Tahan</button>
+  </div>
+</div>
+<div id="result" hidden>
+  <img id="resImg" alt="Hasil foto">
+  <div id="resInfo"></div>
+  <div class="bar"><button id="retake">Ulangi</button><button id="saveCombo" hidden>Simpan gabungan</button><button id="save">Simpan</button></div>
+</div>
+<div id="panel" hidden>
+  <label><input type="checkbox" id="useD"> Kualitas maksimal (takePhoto)</label>
+  <label><input type="checkbox" id="combo"> Simpan dengan overlay</label>
+  <p id="camInfo"></p>
+  <p id="persistInfo"></p>
+  <button id="panelClose">Tutup</button>
+</div>
 
-async function open(size) {
-  stream?.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', ...size } });
-  v.srcObject = stream;
-  await v.play();
-  await new Promise(r => setTimeout(r, 1500)); // waktu untuk fokus dan exposure
-  return stream.getVideoTracks()[0];
+<script id="core">
+// Fungsi murni: dipakai thread utama, Web Worker, dan test.mjs.
+function gray(px, n) {
+  const g = new Float32Array(n);
+  for (let i = 0; i < n; i++) g[i] = px[i * 4] * .299 + px[i * 4 + 1] * .587 + px[i * 4 + 2] * .114;
+  return g;
 }
 
-async function shoot(mode) {
-  buttons.forEach(b => b.disabled = true);
-  share.disabled = true;
-  try {
-    if (mode !== 'E' && !('ImageCapture' in window)) throw new Error('ImageCapture tidak tersedia');
-    const track = await open('BDE'.includes(mode) ? FULL : LOW);
-    log(`${mode}: stream siap ${v.videoWidth}x${v.videoHeight}`);
-    const start = performance.now();
-    if (mode === 'C') {
-      await track.applyConstraints(FULL);
-      await new Promise(r => setTimeout(r, 800));
-    }
-    const s = track.getSettings();
-    let blob;
-    if (mode === 'E') {
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      c.getContext('2d').drawImage(v, 0, 0);
-      blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('toBlob kosong')), 'image/jpeg', 0.95));
-    } else {
-      const capture = new ImageCapture(track);
-      blob = await (mode === 'D' ? capture.takePhoto() : capture.takePhoto({ imageWidth: 4032, imageHeight: 3024 }));
-    }
-    const ms = Math.round(performance.now() - start);
-    file = new File([blob], `tes-${mode}.jpg`, { type: blob.type });
-    URL.revokeObjectURL(out.src);
-    out.src = URL.createObjectURL(blob);
-    await out.decode();
-    log(`${mode}: foto ${out.naturalWidth}x${out.naturalHeight}, ${(blob.size / 1e6).toFixed(2)} MB, ${blob.type}, stream ${s.width}x${s.height}, ${ms} ms`);
-    share.disabled = false;
-    if (mode === 'C') await track.applyConstraints(LOW);
-  } catch (e) {
-    log(`${mode}: GAGAL ${e.name}: ${e.message}`);
+// Sobel 3×3. bin = arah gradien dikuantisasi ke 0°/45°/90°/135° (180° = 0°).
+function sobel(g, w, h) {
+  const mag = new Float32Array(w * h), bin = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    const gx = g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - 1] - g[i + w - 1];
+    const gy = g[i + w - 1] + 2 * g[i + w] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - w] - g[i - w + 1];
+    mag[i] = Math.hypot(gx, gy);
+    let a = Math.atan2(gy, gx);
+    if (a < 0) a += Math.PI;
+    bin[i] = Math.round(a / (Math.PI / 4)) & 3;
   }
-  buttons.forEach(b => b.disabled = false);
+  return { mag, bin };
 }
 
-buttons.forEach(b => b.onclick = () => shoot(b.dataset.mode));
-share.onclick = () => navigator.share({ files: [file] }).catch(e => log(`share: ${e.name}: ${e.message}`));
-log(navigator.userAgent);
+// Chamfer 3-4, dua lintasan. edges: Uint8Array (1 = garis). Hasil dalam satuan chamfer (÷3 ≈ px).
+function chamfer(edges, w, h, out) {
+  const INF = 65535;
+  for (let i = 0; i < w * h; i++) out[i] = edges[i] ? 0 : INF;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let v = out[i];
+    if (x > 0) v = Math.min(v, out[i - 1] + 3);
+    if (y > 0) {
+      v = Math.min(v, out[i - w] + 3);
+      if (x > 0) v = Math.min(v, out[i - w - 1] + 4);
+      if (x < w - 1) v = Math.min(v, out[i - w + 1] + 4);
+    }
+    out[i] = v;
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x; let v = out[i];
+    if (x < w - 1) v = Math.min(v, out[i + 1] + 3);
+    if (y < h - 1) {
+      v = Math.min(v, out[i + w] + 3);
+      if (x < w - 1) v = Math.min(v, out[i + w + 1] + 4);
+      if (x > 0) v = Math.min(v, out[i + w - 1] + 4);
+    }
+    out[i] = v;
+  }
+}
+
+const T_REF = 72, T_CAM = 72, D_GREEN = 2 * 3, D_YELLOW = 8 * 3; // ambang jarak dalam satuan chamfer
+
+// Piksel tepi referensi (sudah ditransformasi). Lewati piksel yang menyentuh area transparan
+// (di luar gambar referensi) agar tepi bingkai tidak dihitung sebagai garis.
+function refEdges(px, w, h) {
+  const { mag, bin } = sobel(gray(px, w * h), w, h), idx = [], bins = [];
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const i = y * w + x;
+    if (mag[i] < T_REF) continue;
+    let opaque = true;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (px[4 * (i + dy * w + dx) + 3] < 255) opaque = false;
+    if (!opaque) continue;
+    idx.push(i); bins.push(bin[i]);
+  }
+  const n = idx.length;
+  return { idx: Int32Array.from(idx), bin: Uint8Array.from(bins), shown: new Uint8Array(n), cand: new Uint8Array(n) };
+}
+
+// Satu analisis frame kamera. Warna: 0 merah, 1 kuning, 2 hijau. Mengubah ref.shown/cand (penghalusan waktu).
+function classify(ref, px, w, h) {
+  const n = w * h, { mag, bin } = sobel(gray(px, n), w, h);
+  // maps[b] = garis kamera dengan arah b atau tetangganya (±45°).
+  const maps = [0, 1, 2, 3].map(() => new Uint8Array(n));
+  let cam = 0;
+  for (let i = 0; i < n; i++) if (mag[i] >= T_CAM) {
+    const b = bin[i]; cam++;
+    maps[b][i] = maps[(b + 1) & 3][i] = maps[(b + 3) & 3][i] = 1;
+  }
+  const camLow = cam < n * 0.01;
+  const dist = camLow ? null : maps.map(m => { const d = new Uint16Array(n); chamfer(m, w, h, d); return d; });
+  let green = 0;
+  for (let k = 0; k < ref.idx.length; k++) {
+    let c = 0;
+    if (dist) { const d = dist[ref.bin[k]][ref.idx[k]]; c = d <= D_GREEN ? 2 : d <= D_YELLOW ? 1 : 0; }
+    if (c === ref.shown[k]) ref.cand[k] = c;
+    else if (c === ref.cand[k]) ref.shown[k] = c; // berubah hanya setelah 2 analisis berturut-turut
+    else ref.cand[k] = c;
+    if (ref.shown[k] === 2) green++;
+  }
+  const out = new Uint8ClampedArray(n * 4), COL = [[239, 68, 68], [250, 204, 21], [34, 197, 94]];
+  for (let c = 0; c < 3; c++) for (let k = 0; k < ref.idx.length; k++) {
+    if ((camLow ? 0 : ref.shown[k]) !== c) continue;
+    const i = ref.idx[k];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { // dilatasi 3×3
+      const o = 4 * (i + dy * w + dx);
+      out[o] = COL[c][0]; out[o + 1] = COL[c][1]; out[o + 2] = COL[c][2]; out[o + 3] = 255;
+    }
+  }
+  return { out, camLow, score: camLow || !ref.idx.length ? 0 : Math.round(100 * green / ref.idx.length) };
+}
+
+function workerMain() {
+  let ref = null;
+  onmessage = ({ data: m }) => {
+    const px = new Uint8ClampedArray(m.buf);
+    if (m.type === 'ref') {
+      ref = refEdges(px, m.w, m.h);
+      postMessage({ type: 'ref', ok: ref.idx.length >= m.w * m.h * 0.015 });
+      return;
+    }
+    if (!ref) return postMessage({ type: 'frame', buf: null });
+    const r = classify(ref, px, m.w, m.h);
+    postMessage({ type: 'frame', buf: r.out.buffer, score: r.score, camLow: r.camLow }, [r.out.buffer]);
+  };
+}
+
+// Ruang emas portrait 1 × 1,618. Persegi dipotong bergiliran atas → kanan → bawah → kiri.
+// Tiap busur berjalan dari titik akhir busur sebelumnya ke sudut seberang dalam perseginya.
+function goldenSpiral(n = 10) {
+  let r = { x: 0, y: 0, w: 1, h: 1.618 }, p = [0, 0], d = 'M0,0 ', cuts = [];
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(r.w, r.h);
+    const sq = [
+      [r.x, r.y],
+      [r.x + r.w - s, r.y],
+      [r.x, r.y + r.h - s],
+      [r.x, r.y],
+    ][i % 4];
+    r = [
+      { x: r.x, y: r.y + s, w: r.w, h: r.h - s },
+      { x: r.x, y: r.y, w: r.w - s, h: r.h },
+      { x: r.x, y: r.y, w: r.w, h: r.h - s },
+      { x: r.x + s, y: r.y, w: r.w - s, h: r.h },
+    ][i % 4];
+    p = [2 * sq[0] + s - p[0], 2 * sq[1] + s - p[1]];
+    d += `A${s},${s} 0 0 1 ${p} `;
+    cuts.push({ x: sq[0], y: sq[1], s });
+  }
+  return { d, cuts };
+}
+
+function sharpness({ data: d, width: w, height: h }) {
+  const g = gray(d, w * h);
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+    sum += l; sq += l * l; n++;
+  }
+  return sq / n - (sum / n) ** 2;
+}
+</script>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
+const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
+const AW = 240, AH = 320;
+
+// ---------- store
+const pref = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const dbReady = new Promise((ok, no) => {
+  const r = indexedDB.open('kamera-overlay', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('reference');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function idb(write, fn) {
+  const db = await dbReady;
+  return new Promise((ok, no) => {
+    const q = fn(db.transaction('reference', write ? 'readwrite' : 'readonly').objectStore('reference'));
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => no(q.error);
+  });
+}
+function saveRef() {
+  cur.updatedAt = Date.now();
+  return idb(true, s => s.put(cur, 'current')).catch(e => flash(`Gagal menyimpan referensi: ${e.message}`));
+}
+let saveT;
+const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveRef, 300); };
+
+// ---------- util
+let msgT;
+function flash(text) {
+  const m = $('msg');
+  m.textContent = text; m.hidden = false;
+  clearTimeout(msgT); msgT = setTimeout(() => m.hidden = true, 4000);
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function toBlob(c, type, q) { return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('encode gagal')), type, q)); }
+function setSrc(img, blob) { URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); return img.decode(); }
+
+// ---------- state
+const MODES = ['normal', 'difference', 'outline', 'match'];
+const MODE_LABEL = { normal: 'Normal', difference: 'Difference', outline: 'Garis tepi', match: 'Cocokkan' };
+let mode = MODES.includes(pref.get('mode')) ? pref.get('mode') : 'normal';
+let opacity = pref.get('opacity', 0.5);
+let cur = null;               // record IndexedDB 'current'
+let refBmp = null, outBmp = null;
+let gesturing = false;
+
+// ---------- camera
+let stream = null, wake = null, readyAt = Infinity, camToken = 0, busy = false;
+async function openCamera() {
+  const my = ++camToken;
+  closeCamera();
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } },
+    });
+  } catch (e) { flash(`Kamera gagal: ${e.name}: ${e.message}`); return; }
+  if (my !== camToken || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
+  stream = s;
+  video.srcObject = s;
+  if (video.readyState < 1) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
+  await video.play().catch(() => {});
+  const w = video.videoWidth, h = video.videoHeight, ok = w === 3024 && h === 4032;
+  $('camInfo').textContent = `Resolusi kamera: ${w}×${h}`;
+  $('warn').textContent = `Resolusi kamera ${w}×${h}, bukan 3024×4032`;
+  $('warn').hidden = ok;
+  readyAt = performance.now() + 1000; // stabilisasi eksposur sebelum jepret
+  setTimeout(updateShutter, 1000);
+  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+}
+function closeCamera() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null; readyAt = Infinity;
+  wake?.release().catch(() => {}); wake = null;
+  updateShutter();
+}
+function updateShutter() { shutter.disabled = busy || !stream || performance.now() < readyAt; }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { cancelTimer(); closeCamera(); } else openCamera();
+});
+
+// ---------- reference
+// Outline: diadaptasi dari Photo Re-Enactor (MIT, ttomohisa/htmlapps-photo-re-enactor).
+async function makeOutline(bmp) {
+  const k = 960 / Math.max(bmp.width, bmp.height), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const c = canvas(w, h), ctx = c.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h), { mag } = sobel(gray(img.data, w * h), w, h), d = img.data;
+  for (let i = 0; i < w * h; i++) {
+    const m = mag[i];
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+    d[i * 4 + 3] = m > 72 ? Math.min(255, 110 + (m - 72) * .8) : 0;
+  }
+  ctx.putImageData(img, 0, 0);
+  return toBlob(c, 'image/png');
+}
+async function pickReference(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k), c = canvas(w, h);
+  c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  const image = await toBlob(c, 'image/jpeg', .9), outline = await makeOutline(bmp);
+  bmp.close(); c.width = c.height = 0;
+  cur = { image, outline, width: w, height: h, transform: { x: 0, y: 0, scale: 1, rotation: 0 }, locked: false, updatedAt: 0 };
+  await saveRef();
+  await showReference();
+}
+async function showReference() {
+  refBmp?.close(); outBmp?.close();
+  [refBmp, outBmp] = await Promise.all([createImageBitmap(cur.image), createImageBitmap(cur.outline)]);
+  await Promise.all([setSrc(refImg, cur.image), setSrc(outImg, cur.outline)]);
+  applyTransform(); applyLock(); applyMode(); prepMatch();
+}
+$('refBtn').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { await pickReference(f); } catch (err) { flash(`Gagal membuka foto: ${err.message}`); }
+};
+
+// ---------- overlay: transformasi (satuan relatif kontainer; scale relatif terhadap "fit")
+function setRefTransform(t, iw, ih, W, H, apply) {
+  const f = Math.min(W / iw, H / ih) * t.scale;
+  apply(W / 2 + t.x * W, H / 2 + t.y * H, t.rotation, f, -iw / 2, -ih / 2);
+}
+function placeEl(el) {
+  const iw = el.naturalWidth, ih = el.naturalHeight;
+  el.style.width = iw + 'px'; el.style.height = ih + 'px';
+  setRefTransform(cur.transform, iw, ih, box.clientWidth, box.clientHeight, (cx, cy, r, f, ox, oy) =>
+    el.style.transform = `translate(${cx}px,${cy}px) rotate(${r}rad) scale(${f}) translate(${ox}px,${oy}px)`);
+}
+function drawRef(ctx, src, W, H) {
+  ctx.save();
+  setRefTransform(cur.transform, src.width, src.height, W, H, (cx, cy, r, f, ox, oy) => {
+    ctx.translate(cx, cy); ctx.rotate(r); ctx.scale(f, f); ctx.drawImage(src, ox, oy);
+  });
+  ctx.restore();
+}
+function applyTransform() { if (cur) { placeEl(refImg); placeEl(outImg); } }
+new ResizeObserver(applyTransform).observe(box);
+
+const pts = new Map();
+let rawRot = 0;
+const SNAP = 3 * Math.PI / 180, Q = Math.PI / 2;
+const snap = r => { const n = Math.round(r / Q) * Q; return Math.abs(r - n) <= SNAP ? n : r; };
+box.addEventListener('pointerdown', e => {
+  if (!cur || cur.locked) return;
+  box.setPointerCapture(e.pointerId);
+  if (!pts.size) { rawRot = cur.transform.rotation; gesturing = true; applyMode(); }
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+box.addEventListener('pointermove', e => {
+  const q = pts.get(e.pointerId);
+  if (!q) return;
+  const before = [...pts.values()].slice(0, 2).map(p => ({ ...p }));
+  q.x = e.clientX; q.y = e.clientY;
+  const after = [...pts.values()].slice(0, 2), t = cur.transform;
+  let k = 1, da = 0, m0 = before[0], m1 = after[0];
+  if (after.length === 2) {
+    const [a0, b0] = before, [a1, b1] = after;
+    const d0 = Math.hypot(b0.x - a0.x, b0.y - a0.y), d1 = Math.hypot(b1.x - a1.x, b1.y - a1.y);
+    if (d0 > 0) k = d1 / d0;
+    da = Math.atan2(b1.y - a1.y, b1.x - a1.x) - Math.atan2(b0.y - a0.y, b0.x - a0.x);
+    da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    m0 = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 };
+    m1 = { x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 };
+  }
+  const s = Math.min(5, Math.max(.2, t.scale * k));
+  k = s / t.scale;
+  rawRot += da;
+  const r = snap(rawRot);
+  da = r - t.rotation;
+  // Pusat baru: titik di bawah titik tengah jari tetap di bawah jari (pivot).
+  const rect = box.getBoundingClientRect(), W = rect.width, H = rect.height;
+  const vx = rect.left + W / 2 + t.x * W - m0.x, vy = rect.top + H / 2 + t.y * H - m0.y;
+  const c = Math.cos(da) * k, sn = Math.sin(da) * k;
+  t.x = (m1.x + vx * c - vy * sn - rect.left - W / 2) / W;
+  t.y = (m1.y + vx * sn + vy * c - rect.top - H / 2) / H;
+  t.scale = s; t.rotation = r;
+  applyTransform();
+});
+function pointerEnd(e) {
+  if (!pts.delete(e.pointerId) || pts.size) return;
+  gesturing = false;
+  applyMode(); saveSoon(); prepMatch();
+}
+box.addEventListener('pointerup', pointerEnd);
+box.addEventListener('pointercancel', pointerEnd);
+
+function applyLock() { $('lockBtn').setAttribute('aria-pressed', !!cur?.locked); }
+$('lockBtn').onclick = () => { if (!cur) return; cur.locked = !cur.locked; applyLock(); saveRef(); };
+$('resetBtn').onclick = () => {
+  if (!cur) return;
+  cur.transform = { x: 0, y: 0, scale: 1, rotation: 0 };
+  applyTransform(); saveRef(); prepMatch();
+};
+
+// ---------- overlay: mode dan opacity
+function applyMode() {
+  $('modeBtn').textContent = MODE_LABEL[mode];
+  const has = !!cur;
+  refImg.hidden = !has || !(mode === 'normal' || mode === 'difference');
+  refImg.style.mixBlendMode = mode === 'difference' ? 'difference' : 'normal';
+  // Pencocokan dijeda selama gestur; tampilkan garis tepi agar posisi tetap terlihat.
+  outImg.hidden = !has || !(mode === 'outline' || (mode === 'match' && gesturing));
+  matchCv.hidden = !has || mode !== 'match' || gesturing;
+  scoreEl.hidden = !has || mode !== 'match';
+  for (const el of [refImg, outImg, matchCv]) el.style.opacity = opacity;
+  $('opacity').value = Math.round(opacity * 100);
+  $('opVal').textContent = Math.round(opacity * 100) + '%';
+}
+$('modeBtn').onclick = () => {
+  mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+  pref.set('mode', mode); applyMode(); prepMatch();
+};
+$('opacity').oninput = e => { opacity = e.target.value / 100; pref.set('opacity', opacity); applyMode(); };
+const hold = $('holdBtn');
+hold.onpointerdown = () => box.classList.add('hide');
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hold.addEventListener(ev, () => box.classList.remove('hide'));
+hold.oncontextmenu = e => e.preventDefault();
+
+// ---------- mode pencocokan garis (§6.4)
+const workerSrc = [gray, sobel, chamfer, refEdges, classify, workerMain].join('\n');
+const consts = `const T_REF=${T_REF},T_CAM=${T_CAM},D_GREEN=${D_GREEN},D_YELLOW=${D_YELLOW};\n`;
+const worker = new Worker(URL.createObjectURL(new Blob([consts + workerSrc + '\nworkerMain();'], { type: 'text/javascript' })));
+const grab = canvas(AW, AH).getContext('2d', { willReadFrequently: true });
+const matchCtx = matchCv.getContext('2d');
+let workerBusy = false, refOk = false;
+function prepMatch() {
+  refOk = false;
+  matchCtx.clearRect(0, 0, AW, AH);
+  if (mode !== 'match' || !refBmp || gesturing) return;
+  scoreEl.textContent = '…';
+  grab.clearRect(0, 0, AW, AH);
+  drawRef(grab, refBmp, AW, AH);
+  const d = grab.getImageData(0, 0, AW, AH);
+  worker.postMessage({ type: 'ref', buf: d.data.buffer, w: AW, h: AH }, [d.data.buffer]);
+}
+worker.onmessage = ({ data }) => {
+  if (data.type === 'ref') {
+    refOk = data.ok;
+    scoreEl.textContent = data.ok ? '…' : 'Referensi kurang detail';
+    return;
+  }
+  workerBusy = false;
+  if (!data.buf || mode !== 'match' || gesturing || !refOk) return;
+  matchCtx.putImageData(new ImageData(new Uint8ClampedArray(data.buf), AW, AH), 0, 0);
+  scoreEl.textContent = data.camLow ? 'Kamera kurang detail' : `${data.score}% hijau`;
+};
+function matchTick() {
+  requestAnimationFrame(matchTick);
+  // Lewati frame selama Worker sibuk; jangan antre.
+  if (mode !== 'match' || !refOk || gesturing || workerBusy || !stream || video.readyState < 2) return;
+  const vw = video.videoWidth, vh = video.videoHeight, k = Math.min(AW / vw, AH / vh);
+  grab.fillStyle = '#000'; grab.fillRect(0, 0, AW, AH);
+  grab.drawImage(video, (AW - vw * k) / 2, (AH - vh * k) / 2, vw * k, vh * k);
+  const d = grab.getImageData(0, 0, AW, AH);
+  workerBusy = true;
+  worker.postMessage({ type: 'frame', buf: d.data.buffer, w: AW, h: AH }, [d.data.buffer]);
+}
+requestAnimationFrame(matchTick);
+
+// ---------- grid komposisi (§6.5)
+const GRIDS = ['off', 'thirds', 'phi', 'spiral', 'diagonal', 'cross'];
+const GRID_LABEL = { off: 'Grid', thirds: '1/3', phi: 'Phi', spiral: 'Spiral', diagonal: 'Diagonal', cross: 'Tengah' };
+const SPIRAL_FLIP = ['', 'translate(1,0) scale(-1,1)', 'translate(0,1.618) scale(1,-1)', 'translate(1,1.618) scale(-1,-1)'];
+let gridType = GRIDS.includes(pref.get('grid.type')) ? pref.get('grid.type') : 'off';
+let gridOri = pref.get('grid.orientation', 0) & 3;
+function drawGrid() {
+  const L = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  let vb = '0 0 3 4', html = ''; // 3×4 = rasio kontainer, agar sudut tegak lurus benar
+  if (gridType === 'thirds') html = L(1, 0, 1, 4) + L(2, 0, 2, 4) + L(0, 4 / 3, 3, 4 / 3) + L(0, 8 / 3, 3, 8 / 3);
+  if (gridType === 'phi') html = L(1.146, 0, 1.146, 4) + L(1.854, 0, 1.854, 4) + L(0, 1.528, 3, 1.528) + L(0, 2.472, 3, 2.472);
+  if (gridType === 'diagonal') html = L(0, 0, 3, 4) + L(3, 0, 0, 4)
+    + L(3, 0, 1.08, 1.44) + L(0, 4, 1.92, 2.56) + L(0, 0, 1.92, 1.44) + L(3, 4, 1.08, 2.56);
+  if (gridType === 'cross') html = L(1.41, 2, 1.59, 2) + L(1.5, 1.91, 1.5, 2.09);
+  if (gridType === 'spiral') {
+    vb = '0 0 1 1.618';
+    const { d, cuts } = goldenSpiral();
+    html = `<g transform="${SPIRAL_FLIP[gridOri]}">`
+      + cuts.map(c => `<rect class="cut" x="${c.x}" y="${c.y}" width="${c.s}" height="${c.s}"/>`).join('')
+      + `<path d="${d}"/></g>`;
+  }
+  gridSvg.setAttribute('viewBox', vb);
+  gridSvg.innerHTML = html;
+  $('gridBtn').textContent = GRID_LABEL[gridType];
+}
+// Tap = ganti jenis, tahan = ganti orientasi (hanya saat spiral).
+let gridHoldT, gridLong = false;
+$('gridBtn').onpointerdown = () => {
+  gridLong = false;
+  gridHoldT = setTimeout(() => {
+    if (gridType !== 'spiral') return;
+    gridLong = true; gridOri = (gridOri + 1) & 3;
+    pref.set('grid.orientation', gridOri); drawGrid();
+  }, 500);
+};
+$('gridBtn').onpointerup = () => clearTimeout(gridHoldT);
+$('gridBtn').onpointercancel = () => clearTimeout(gridHoldT);
+$('gridBtn').oncontextmenu = e => e.preventDefault();
+$('gridBtn').onclick = () => {
+  if (gridLong) return;
+  gridType = GRIDS[(GRIDS.indexOf(gridType) + 1) % GRIDS.length];
+  pref.set('grid.type', gridType); drawGrid();
+};
+
+// ---------- timer (§7.1)
+const TIMERS = [0, 3, 5, 10];
+let timer = TIMERS.includes(pref.get('timer')) ? pref.get('timer') : 0, countT = null;
+const timerLabel = () => $('timerBtn').textContent = timer ? `${timer} dtk` : 'Timer';
+$('timerBtn').onclick = () => { timer = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length]; pref.set('timer', timer); timerLabel(); };
+function cancelTimer() { clearTimeout(countT); countT = null; $('count').hidden = true; }
+shutter.onclick = () => {
+  if (countT) return cancelTimer();
+  if (!timer) return capture();
+  let n = timer;
+  const c = $('count');
+  c.textContent = n; c.hidden = false;
+  const tick = () => {
+    if (--n <= 0) { cancelTimer(); capture(); return; }
+    c.textContent = n; countT = setTimeout(tick, 1000);
+  };
+  countT = setTimeout(tick, 1000);
+};
+
+// ---------- jepret (§7.2–7.4)
+// Pilih frame tertajam dari ≤5 frame (maks 1 s); skor = varians Laplacian potongan tengah 512×512.
+async function sharpestFrame() {
+  const w = video.videoWidth, h = video.videoHeight, S = Math.min(512, w, h);
+  const small = canvas(S, S).getContext('2d', { willReadFrequently: true });
+  const deadline = performance.now() + 1000;
+  let best = null, bestScore = -1;
+  for (let n = 0; n < 5 && performance.now() < deadline; n++) {
+    if (n) await new Promise(r => { video.requestVideoFrameCallback?.(r); setTimeout(r, deadline - performance.now()); });
+    const bmp = await createImageBitmap(video);
+    small.drawImage(bmp, (w - S) >> 1, (h - S) >> 1, S, S, 0, 0, S, S);
+    const sc = sharpness(small.getImageData(0, 0, S, S));
+    if (sc > bestScore) { best?.close(); best = bmp; bestScore = sc; } else bmp.close();
+  }
+  return best;
+}
+function drawOverlay(ctx, W, H) {
+  // shortcut: overlay dipetakan ke seluruh frame; benar hanya bila frame 3:4 (diverifikasi di warn).
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  if (mode === 'difference') ctx.globalCompositeOperation = 'difference';
+  drawRef(ctx, mode === 'normal' || mode === 'difference' ? refBmp : outBmp, W, H);
+  ctx.restore();
+}
+async function capture() {
+  if (busy || !stream) return;
+  busy = true; updateShutter();
+  const t0 = performance.now();
+  try {
+    const wantCombo = pref.get('combo', false) && !!cur;
+    let blob = null, src = null;
+    if (pref.get('useD', false)) {
+      if (video.videoWidth * video.videoHeight < 12e6 || !('ImageCapture' in window)) flash('takePhoto hanya untuk stream 12 MP, pakai frame video');
+      else try { blob = await new ImageCapture(stream.getVideoTracks()[0]).takePhoto(); }
+      catch (e) { flash(`takePhoto gagal (${e.name}), pakai frame video`); }
+    }
+    if (!blob) src = await sharpestFrame().catch(() => null);
+    let combo = null, w, h;
+    if (!blob || wantCombo) {
+      if (!src && blob) src = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      w = src ? src.width : video.videoWidth; h = src ? src.height : video.videoHeight;
+      const c = canvas(w, h), ctx = c.getContext('2d');
+      ctx.drawImage(src || video, 0, 0, w, h); // tanpa src: jalur E dasar (satu frame video)
+      if (!blob) blob = await toBlob(c, 'image/jpeg', .95);
+      if (wantCombo) { drawOverlay(ctx, w, h); combo = await toBlob(c, 'image/jpeg', .95); }
+      c.width = c.height = 0;
+    }
+    src?.close();
+    showResult(blob, combo, w, h, Math.round(performance.now() - t0));
+  } catch (e) { flash(`Jepret gagal: ${e.name}: ${e.message}`); }
+  busy = false; updateShutter();
+}
+
+// ---------- output (§8)
+let result = null;
+const p2 = n => String(n).padStart(2, '0');
+function showResult(blob, combo, w, h, ms) {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  result = {
+    clean: new File([blob], `overlay-${stamp}.jpg`, { type: 'image/jpeg' }),
+    combo: combo && new File([combo], `overlay-${stamp}-gabungan.jpg`, { type: 'image/jpeg' }),
+  };
+  setSrc($('resImg'), blob).then(() => {
+    $('resInfo').textContent = `${$('resImg').naturalWidth}×${$('resImg').naturalHeight}, ${(blob.size / 1e6).toFixed(1)} MB, ${ms} ms`;
+  }).catch(() => {});
+  $('saveCombo').hidden = !combo;
+  $('result').hidden = false;
+}
+// navigator.share dipanggil langsung dari tap (tanpa await sebelumnya); encode sudah selesai saat jepret.
+function share(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') flash(`Gagal menyimpan: ${e.message}`); });
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+}
+$('save').onclick = () => share(result.clean);
+$('saveCombo').onclick = () => share(result.combo);
+$('retake').onclick = () => { $('result').hidden = true; URL.revokeObjectURL($('resImg').src); $('resImg').removeAttribute('src'); result = null; };
+
+// ---------- pengaturan
+for (const id of ['useD', 'combo']) {
+  $(id).checked = pref.get(id, false);
+  $(id).onchange = e => pref.set(id, e.target.checked);
+}
+$('setBtn').onclick = () => $('panel').hidden = false;
+$('panelClose').onclick = () => $('panel').hidden = true;
+navigator.storage?.persist?.().then(ok => $('persistInfo').textContent = `Penyimpanan permanen: ${ok ? 'ya' : 'tidak'}`).catch(() => {});
+
+// ---------- start
+applyMode(); drawGrid(); timerLabel();
+idb(false, s => s.get('current')).then(r => { if (r) { cur = r; return showReference(); } })
+  .catch(e => flash(`Gagal memuat referensi: ${e.message}`));
+openCamera();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

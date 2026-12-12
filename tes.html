@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tes Kualitas Kamera</title>
+<style>
+body{font-family:-apple-system,sans-serif;margin:12px}
+video,img{width:100%;max-height:50vh;object-fit:contain;background:#000}
+button{font-size:17px;padding:12px;margin:4px 0;width:100%}
+pre{white-space:pre-wrap;font-size:13px}
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<button data-mode="A">A: preview 1080p</button>
+<button data-mode="B">B: preview 12 MP</button>
+<button data-mode="C">C: 1080p, naik ke 12 MP saat jepret</button>
+<button data-mode="D">D: 12 MP, takePhoto tanpa parameter</button>
+<button data-mode="E">E: 12 MP, ambil frame video</button>
+<button id="share" disabled>Simpan (Share → Simpan Gambar)</button>
+<pre id="log"></pre>
+<img id="out" alt="">
+<script>
+const LOW = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+const FULL = { width: { ideal: 4032 }, height: { ideal: 3024 } };
+const v = document.getElementById('v');
+const out = document.getElementById('out');
+const share = document.getElementById('share');
+const buttons = document.querySelectorAll('[data-mode]');
+const log = t => document.getElementById('log').textContent += t + '\n';
+let stream, file;
+
+async function open(size) {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', ...size } });
+  v.srcObject = stream;
+  await v.play();
+  await new Promise(r => setTimeout(r, 1500)); // waktu untuk fokus dan exposure
+  return stream.getVideoTracks()[0];
+}
+
+async function shoot(mode) {
+  buttons.forEach(b => b.disabled = true);
+  share.disabled = true;
+  try {
+    if (mode !== 'E' && !('ImageCapture' in window)) throw new Error('ImageCapture tidak tersedia');
+    const track = await open('BDE'.includes(mode) ? FULL : LOW);
+    log(`${mode}: stream siap ${v.videoWidth}x${v.videoHeight}`);
+    const start = performance.now();
+    if (mode === 'C') {
+      await track.applyConstraints(FULL);
+      await new Promise(r => setTimeout(r, 800));
+    }
+    const s = track.getSettings();
+    let blob;
+    if (mode === 'E') {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('toBlob kosong')), 'image/jpeg', 0.95));
+    } else {
+      const capture = new ImageCapture(track);
+      blob = await (mode === 'D' ? capture.takePhoto() : capture.takePhoto({ imageWidth: 4032, imageHeight: 3024 }));
+    }
+    const ms = Math.round(performance.now() - start);
+    file = new File([blob], `tes-${mode}.jpg`, { type: blob.type });
+    URL.revokeObjectURL(out.src);
+    out.src = URL.createObjectURL(blob);
+    await out.decode();
+    log(`${mode}: foto ${out.naturalWidth}x${out.naturalHeight}, ${(blob.size / 1e6).toFixed(2)} MB, ${blob.type}, stream ${s.width}x${s.height}, ${ms} ms`);
+    share.disabled = false;
+    if (mode === 'C') await track.applyConstraints(LOW);
+  } catch (e) {
+    log(`${mode}: GAGAL ${e.name}: ${e.message}`);
+  }
+  buttons.forEach(b => b.disabled = false);
+}
+
+buttons.forEach(b => b.onclick = () => shoot(b.dataset.mode));
+share.onclick = () => navigator.share({ files: [file] }).catch(e => log(`share: ${e.name}: ${e.message}`));
+log(navigator.userAgent);
+</script>
+</body>
+</html>
