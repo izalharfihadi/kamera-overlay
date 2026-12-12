@@ -329,19 +329,26 @@ Toggle "Simpan dengan overlay". Gambar frame 12 MP, lalu referensi dengan transf
 ## 10. UI
 
 ```
-┌──────────────────────┐
-│ [ref] [mode] [grid] [timer] │  bar atas
-├──────────────────────┤
-│                      │
-│  video 3:4 + overlay │  area gestur
-│                      │
-├──────────────────────┤
-│ opacity ───●──────── │
-│ [kunci]  (◉)  [tahan]│  bar bawah, tombol jepret di tengah
-└──────────────────────┘
+┌────────────────────────────────┐
+│ mode grid timer kunci reset ⇄ ⚙ │  bar ikon atas (sticky, bisa digeser)
+├────────────────────────────────┤
+│                                │
+│      video 3:4 + overlay       │  area gestur
+│                                │
+├────────────────────────────────┤
+│  ◌ ━━━━━━━●──────────── ●      │  slider opacity kuning
+│ [thumb ref]    (◉)    (tahan)  │  referensi · jepret · tahan
+└────────────────────────────────┘
 ```
 
-Target sentuh ≥ 44 pt. Semua teks UI dalam Bahasa Indonesia.
+Sejak v1.3.0 (mengikuti app Kamera iPhone):
+- Semua tombol ikon garis 24 pt tanpa teks, area sentuh ≥ 44 pt, label untuk pembaca layar lewat `aria-label`.
+- Ikon aktif berwarna kuning iOS `#ffd60a`: mode selain Normal, grid menyala, timer menyala (dengan angka detik), kunci terkunci. Ikon mode dan grid berubah bentuk sesuai jenisnya.
+- Kiri bawah: thumbnail foto referensi (ketuk = ganti); ikon foto jika belum ada. Kanan bawah: tombol Tahan bundar dengan ukuran sama.
+- Slider: track 4 pt, isi dan kenop kuning; ikon lingkaran putus-putus (transparan) dan penuh (pekat) di kedua ujung.
+- Hitung mundur angka kuning tipis.
+
+Semua teks UI dalam Bahasa Indonesia.
 
 ## 11. Tahapan dan kriteria lulus
 

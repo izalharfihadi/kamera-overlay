@@ -1,5 +1,5 @@
 // Naikkan versi tiap rilis agar app shell baru diambil.
-const CACHE = 'kamera-overlay-1.2.0';
+const CACHE = 'kamera-overlay-1.3.0';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-180.png'];
 self.oninstall = e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 self.onactivate = e => e.waitUntil(caches.keys()

@@ -16,11 +16,14 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px -apple-syste
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .bar{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 8px}
 button{min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:#222;color:#fff;font:inherit;touch-action:manipulation;white-space:nowrap}
-/* Uji: WebKit (iOS 26+) dilaporkan melewati blur Liquid Glass di tepi atas PWA bila ada kotak sticky/fixed berlatar solid selebar layar di sana. */
-.bar:first-child{gap:4px;padding:6px 4px;position:sticky;top:0;z-index:5;background:#000}
-.bar:first-child button{padding:0 7px}
-button[aria-pressed=true]{background:#facc15;color:#000}
 button:disabled{opacity:.4}
+/* Bar ikon atas. Sticky + latar solid: WebKit (iOS 26+) dilaporkan melewati blur Liquid Glass di tepi atas PWA bila ada kotak seperti ini. */
+#top{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:5;background:#000}
+#top::-webkit-scrollbar{display:none}
+.ib{flex-shrink:0;width:44px;height:44px;padding:0;border-radius:0;background:none;display:flex;align-items:center;justify-content:center;position:relative}
+.ib svg,#refBtn svg,#holdBtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib.on,.ib[aria-pressed=true]{color:#ffd60a}
+.badge{position:absolute;right:3px;bottom:5px;min-width:14px;height:14px;border-radius:7px;background:#ffd60a;color:#000;font-size:10px;font-weight:700;line-height:14px;text-align:center}
 #stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
 #box{position:relative;width:min(100cqw,75cqh);height:min(100cqh,133.333cqw);overflow:hidden;isolation:isolate;touch-action:none;background:#111}
 #box>*{position:absolute}
@@ -33,17 +36,35 @@ button:disabled{opacity:.4}
 #grid .cut{opacity:.35}
 #guides{inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #guides line{stroke:#ffd60a;stroke-width:2}
-#count{inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;text-shadow:0 0 12px #000;pointer-events:none;z-index:3}
-#score{right:6px;top:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.5);font-size:12px;z-index:3;pointer-events:none}
+#count{inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:200;color:#ffd60a;text-shadow:0 0 12px rgba(0,0,0,.7);pointer-events:none;z-index:3}
+#score{right:8px;top:8px;padding:3px 8px;border-radius:10px;background:rgba(0,0,0,.55);font-size:12px;font-weight:600;z-index:3;pointer-events:none}
 #warn,#msg{left:8px;right:8px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.7);text-align:center;z-index:3;pointer-events:none}
 #warn{top:6px;color:#facc15}
 #msg{bottom:8px}
-#opacity{flex:1}
-#opVal{width:3.5em;text-align:right}
-#shutter{width:72px;height:72px;border-radius:50%;background:#fff;border:5px solid #666}
+#slider{display:flex;align-items:center;gap:12px;padding:10px 24px 8px}
+#slider svg{width:16px;height:16px;flex-shrink:0}
+#opacity{flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;background:linear-gradient(to right,#ffd60a 0 var(--p,50%),#3a3a3c var(--p,50%) 100%)}
+#opacity::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#ffd60a;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+#opacity::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#ffd60a}
+#controls{display:flex;align-items:center;justify-content:space-between;padding:8px 32px 16px}
+#refBtn{width:52px;height:52px;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:10px;overflow:hidden;background:#1c1c1e;display:flex;align-items:center;justify-content:center}
+#refThumb{width:100%;height:100%;object-fit:cover}
+#holdBtn{width:52px;height:52px;padding:0;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+#holdBtn:active{background:rgba(255,255,255,.3)}
+#shutter{width:72px;height:72px;padding:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #000,0 0 0 6px #fff}
+#shutter:active{transform:scale(.94)}
 #result,#panel{position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #resImg{flex:1;min-height:0;width:100%;object-fit:contain}
 #resInfo{text-align:center;font-size:13px;color:#aaa;padding:4px}
+#resBar{display:flex;align-items:center;justify-content:space-between;padding:8px 32px 16px}
+#resBar>div{display:flex;gap:16px}
+.rb{width:52px;height:52px;padding:0;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;position:relative}
+.rb:active{background:rgba(255,255,255,.3)}
+.rb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#save{background:#ffd60a;color:#000}
+#save:active{background:#e6c000}
+.rb .lb{position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#ffd60a;color:#000;display:flex;align-items:center;justify-content:center}
+.rb .lb svg{width:14px;height:14px;stroke-width:2.2}
 #panel{background:rgba(0,0,0,.92);padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;gap:14px}
 #panel label{display:flex;align-items:center;gap:10px;min-height:44px}
 #panel input{width:22px;height:22px}
@@ -51,13 +72,14 @@ button:disabled{opacity:.4}
 </style>
 </head>
 <body>
-<div class="bar">
-  <button id="refBtn">Referensi</button>
-  <button id="modeBtn"></button>
-  <button id="gridBtn"></button>
-  <button id="timerBtn"></button>
-  <button id="flipBtn" aria-label="Ganti kamera depan/belakang">⇄</button>
-  <button id="setBtn" aria-label="Pengaturan">⚙︎</button>
+<div id="top">
+  <button class="ib" id="modeBtn"></button>
+  <button class="ib" id="gridBtn"></button>
+  <button class="ib" id="timerBtn"></button>
+  <button class="ib" id="lockBtn" aria-pressed="false" aria-label="Kunci posisi referensi"></button>
+  <button class="ib" id="resetBtn" aria-label="Reset posisi referensi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.8-6.3L3.5 8.2"/><path d="M3.5 3.5v4.7h4.7"/></svg></button>
+  <button class="ib" id="flipBtn" aria-label="Ganti kamera depan/belakang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h3.2L8 4.5h8l1.8 3H21v12H3z"/><path d="M9 13.5a3 3 0 0 1 5.3-1.9"/><path d="M15 13.5a3 3 0 0 1-5.3 1.9"/><path d="M14.5 9.5v2.1h-2.1M9.5 17.5v-2.1h2.1"/></svg></button>
+  <button class="ib" id="setBtn" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
 <main id="stage"><div id="box">
@@ -73,18 +95,27 @@ button:disabled{opacity:.4}
   <div id="count" hidden></div>
 </div></main>
 <div>
-  <div class="bar"><input type="range" id="opacity" min="0" max="100" aria-label="Opacity overlay"><span id="opVal"></span></div>
-  <div class="bar">
-    <button id="lockBtn" aria-pressed="false">Kunci</button>
-    <button id="resetBtn">Reset</button>
+  <div id="slider">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#8e8e93" stroke-width="2" stroke-dasharray="3 3"><circle cx="12" cy="12" r="9"/></svg>
+    <input type="range" id="opacity" min="0" max="100" aria-label="Opacity overlay">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="#8e8e93"><circle cx="12" cy="12" r="9"/></svg>
+  </div>
+  <div id="controls">
+    <button id="refBtn" aria-label="Pilih foto referensi"><img id="refThumb" alt="" hidden><svg id="refIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/></svg></button>
     <button id="shutter" aria-label="Jepret" disabled></button>
-    <button id="holdBtn">Tahan</button>
+    <button id="holdBtn" aria-label="Tahan untuk sembunyikan overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.6M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.6"/><path d="M3.5 3.5l17 17"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
   </div>
 </div>
 <div id="result" hidden>
   <img id="resImg" alt="Hasil foto">
   <div id="resInfo"></div>
-  <div class="bar"><button id="retake">Ulangi</button><button id="saveCombo" hidden>Simpan gabungan</button><button id="save">Simpan</button></div>
+  <div id="resBar">
+    <button class="rb" id="retake" aria-label="Ulangi, kembali ke kamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div>
+      <button class="rb" id="saveCombo" aria-label="Simpan foto dengan overlay" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="M8 7l4-4 4 4"/><path d="M7 10.5H5.5v10h13v-10H17"/></svg><span class="lb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3L3 7.5l9 4.5 9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5l9 4.5 9-4.5"/></svg></span></button>
+      <button class="rb" id="save" aria-label="Simpan foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="M8 7l4-4 4 4"/><path d="M7 10.5H5.5v10h13v-10H17"/></svg></button>
+    </div>
+  </div>
 </div>
 <div id="panel" hidden>
   <label><input type="checkbox" id="useD"> Kualitas maksimal (takePhoto)</label>
@@ -267,7 +298,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
-const VERSION = '1.2.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
+const VERSION = '1.3.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
@@ -309,6 +340,26 @@ function setSrc(img, blob) { URL.revokeObjectURL(img.src); img.src = URL.createO
 // ---------- state
 const MODES = ['normal', 'difference', 'outline', 'match'];
 const MODE_LABEL = { normal: 'Normal', difference: 'Difference', outline: 'Garis tepi', match: 'Cocokkan' };
+// Ikon garis 24×24 untuk tombol yang berubah sesuai keadaan.
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  normal: '<path d="M12 3L3 7.5l9 4.5 9-4.5L12 3z"/><path d="M3 16.5l9 4.5 9-4.5"/><path d="M3 12l9 4.5 9-4.5"/>',
+  difference: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
+  outline: '<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 3"/><path d="M7 16l3-4 2.5 3 2-2.5L17 16"/>',
+  match: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M10 2.5h4"/>',
+  lock: '<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+  unlock: '<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 7.8-1.3"/>',
+};
+const FRAME = '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>';
+const GRID_ICON = {
+  off: FRAME + '<path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/>',
+  thirds: FRAME + '<path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/>',
+  phi: FRAME + '<path d="M10 3.5v17M14 3.5v17M3.5 10h17M3.5 14h17"/>',
+  spiral: FRAME + '<path d="M3.5 3.5a17 17 0 0 1 17 17"/><path d="M20.5 10a10.5 10.5 0 0 0-10.5 10.5"/><path d="M10 20.5a6.5 6.5 0 0 1 6.5-6.5"/>',
+  diagonal: FRAME + '<path d="M3.5 3.5l17 17M20.5 3.5l-17 17"/>',
+  cross: FRAME + '<path d="M12 8v8M8 12h8"/>',
+};
 let mode = MODES.includes(pref.get('mode')) ? pref.get('mode') : 'normal';
 let opacity = pref.get('opacity', 0.5);
 let cur = null;               // record IndexedDB 'current'
@@ -390,6 +441,7 @@ async function showReference() {
   refBmp?.close(); outBmp?.close();
   [refBmp, outBmp] = await Promise.all([createImageBitmap(cur.image), createImageBitmap(cur.outline)]);
   await Promise.all([setSrc(refImg, cur.image), setSrc(outImg, cur.outline)]);
+  $('refThumb').src = refImg.src; $('refThumb').hidden = false; $('refIcon').hidden = true;
   applyTransform(); applyLock(); applyMode(); prepMatch();
 }
 $('refBtn').onclick = () => $('file').click();
@@ -489,7 +541,11 @@ function pointerEnd(e) {
 box.addEventListener('pointerup', pointerEnd);
 box.addEventListener('pointercancel', pointerEnd);
 
-function applyLock() { $('lockBtn').setAttribute('aria-pressed', !!cur?.locked); }
+function applyLock() {
+  const b = $('lockBtn');
+  b.setAttribute('aria-pressed', !!cur?.locked);
+  b.innerHTML = svg(cur?.locked ? ICON.lock : ICON.unlock);
+}
 $('lockBtn').onclick = () => { if (!cur) return; cur.locked = !cur.locked; applyLock(); saveRef(); };
 $('resetBtn').onclick = () => {
   if (!cur) return;
@@ -502,7 +558,10 @@ $('resetBtn').onclick = () => {
 
 // ---------- overlay: mode dan opacity
 function applyMode() {
-  $('modeBtn').textContent = MODE_LABEL[mode];
+  const mb = $('modeBtn');
+  mb.innerHTML = svg(ICON[mode]);
+  mb.classList.toggle('on', mode !== 'normal');
+  mb.setAttribute('aria-label', `Mode overlay: ${MODE_LABEL[mode]}`);
   const has = !!cur;
   refImg.hidden = !has || !(mode === 'normal' || mode === 'difference');
   refImg.style.mixBlendMode = mode === 'difference' ? 'difference' : 'normal';
@@ -512,7 +571,7 @@ function applyMode() {
   scoreEl.hidden = !has || mode !== 'match';
   for (const el of [refImg, outImg, matchCv]) el.style.opacity = opacity;
   $('opacity').value = Math.round(opacity * 100);
-  $('opVal').textContent = Math.round(opacity * 100) + '%';
+  $('opacity').style.setProperty('--p', Math.round(opacity * 100) + '%');
 }
 $('modeBtn').onclick = () => {
   mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
@@ -567,7 +626,7 @@ requestAnimationFrame(matchTick);
 
 // ---------- grid komposisi (§6.5)
 const GRIDS = ['off', 'thirds', 'phi', 'spiral', 'diagonal', 'cross'];
-const GRID_LABEL = { off: 'Grid', thirds: '1/3', phi: 'Phi', spiral: 'Spiral', diagonal: 'Diagonal', cross: 'Tengah' };
+const GRID_LABEL = { off: 'mati', thirds: 'sepertiga', phi: 'Phi', spiral: 'Spiral', diagonal: 'Diagonal', cross: 'tanda tengah' };
 const SPIRAL_FLIP = ['', 'translate(1,0) scale(-1,1)', 'translate(0,1.618) scale(1,-1)', 'translate(1,1.618) scale(-1,-1)'];
 let gridType = GRIDS.includes(pref.get('grid.type')) ? pref.get('grid.type') : 'off';
 let gridOri = pref.get('grid.orientation', 0) & 3;
@@ -588,7 +647,10 @@ function drawGrid() {
   }
   gridSvg.setAttribute('viewBox', vb);
   gridSvg.innerHTML = html;
-  $('gridBtn').textContent = GRID_LABEL[gridType];
+  const gb = $('gridBtn');
+  gb.innerHTML = svg(GRID_ICON[gridType]);
+  gb.classList.toggle('on', gridType !== 'off');
+  gb.setAttribute('aria-label', `Grid: ${GRID_LABEL[gridType]}${gridType === 'spiral' ? ' (tahan untuk putar)' : ''}`);
 }
 // Tap = ganti jenis, tahan = ganti orientasi (hanya saat spiral).
 let gridHoldT, gridLong = false;
@@ -612,7 +674,12 @@ $('gridBtn').onclick = () => {
 // ---------- timer (§7.1)
 const TIMERS = [0, 3, 5, 10];
 let timer = TIMERS.includes(pref.get('timer')) ? pref.get('timer') : 0, countT = null;
-const timerLabel = () => $('timerBtn').textContent = timer ? `${timer} dtk` : 'Timer';
+function timerLabel() {
+  const b = $('timerBtn');
+  b.innerHTML = svg(ICON.timer) + (timer ? `<span class="badge" aria-hidden="true">${timer}</span>` : '');
+  b.classList.toggle('on', !!timer);
+  b.setAttribute('aria-label', timer ? `Timer ${timer} detik` : 'Timer mati');
+}
 $('timerBtn').onclick = () => { timer = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length]; pref.set('timer', timer); timerLabel(); };
 function cancelTimer() { clearTimeout(countT); countT = null; $('count').hidden = true; }
 shutter.onclick = () => {
@@ -721,7 +788,7 @@ $('panelClose').onclick = () => $('panel').hidden = true;
 navigator.storage?.persist?.().then(ok => $('persistInfo').textContent = `Penyimpanan permanen: ${ok ? 'ya' : 'tidak'}`).catch(() => {});
 
 // ---------- start
-applyMode(); drawGrid(); timerLabel();
+applyMode(); drawGrid(); timerLabel(); applyLock();
 $('verInfo').textContent = `Versi ${VERSION}`;
 idb(false, s => s.get('current')).then(r => { if (r) { cur = r; return showReference(); } })
   .catch(e => flash(`Gagal memuat referensi: ${e.message}`));
