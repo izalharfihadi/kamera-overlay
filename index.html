@@ -87,6 +87,7 @@ button:disabled{opacity:.4}
   <label><input type="checkbox" id="combo"> Simpan dengan overlay</label>
   <p id="camInfo"></p>
   <p id="persistInfo"></p>
+  <p id="verInfo"></p>
   <button id="panelClose">Tutup</button>
 </div>
 
@@ -247,6 +248,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
+const VERSION = '1.1.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
@@ -677,6 +679,7 @@ navigator.storage?.persist?.().then(ok => $('persistInfo').textContent = `Penyim
 
 // ---------- start
 applyMode(); drawGrid(); timerLabel();
+$('verInfo').textContent = `Versi ${VERSION}`;
 idb(false, s => s.get('current')).then(r => { if (r) { cur = r; return showReference(); } })
   .catch(e => flash(`Gagal memuat referensi: ${e.message}`));
 openCamera();

@@ -1,18 +1,25 @@
 #!/bin/sh
-# Aturan versioning (lihat CLAUDE.md): commit yang mengubah app shell wajib menaikkan CACHE di sw.js tepat satu.
+# Aturan versioning (lihat CLAUDE.md): commit yang mengubah app shell wajib menaikkan versi semver
+# di sw.js (CACHE) dan index.html (VERSION), keduanya sama, tepat satu langkah dari versi sebelumnya.
 # Aktifkan sekali per clone: git config core.hooksPath .githooks
 
 git diff --cached --name-only | grep -qxE 'index\.html|manifest\.json|icon-180\.png|sw\.js' || exit 0
 
-ver() { sed -n "s/.*kamera-overlay-v\([0-9][0-9]*\).*/\1/p" | head -n 1; }
-new=$(git show :sw.js 2>/dev/null | ver)
-old=$(git show HEAD:sw.js 2>/dev/null | ver)
+fail() { echo "pre-commit: $*" >&2; exit 1; }
+sw_ver() { sed -n "s/.*kamera-overlay-\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" | head -n 1; }
+html_ver() { sed -n "s/.*const VERSION = '\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" | head -n 1; }
 
-if [ -z "$new" ]; then
-  echo "pre-commit: CACHE 'kamera-overlay-vN' tidak ditemukan di sw.js yang di-stage." >&2
-  exit 1
-fi
-if [ -n "$old" ] && [ "$new" -ne $((old + 1)) ]; then
-  echo "pre-commit: file app shell berubah; naikkan CACHE di sw.js dari v$old ke v$((old + 1)) (sekarang v$new)." >&2
-  exit 1
-fi
+new=$(git show :sw.js 2>/dev/null | sw_ver)
+html=$(git show :index.html 2>/dev/null | html_ver)
+old=$(git show HEAD:sw.js 2>/dev/null | sw_ver) # kosong jika HEAD masih format lama vN
+
+[ -n "$new" ] || fail "CACHE di sw.js harus berbentuk 'kamera-overlay-MAJOR.MINOR.PATCH'."
+[ "$html" = "$new" ] || fail "VERSION di index.html ($html) harus sama dengan CACHE di sw.js ($new)."
+[ -n "$old" ] || exit 0
+
+set -- $(echo "$old" | tr . ' ')
+M=$1 m=$2 p=$3
+case "$new" in
+  "$M.$m.$((p + 1))" | "$M.$((m + 1)).0" | "$((M + 1)).0.0") ;;
+  *) fail "file app shell berubah; versi $old harus naik ke $M.$m.$((p + 1)) (patch), $M.$((m + 1)).0 (minor), atau $((M + 1)).0.0 (major), bukan $new." ;;
+esac
