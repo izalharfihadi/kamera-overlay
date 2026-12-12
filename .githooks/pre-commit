@@ -1,0 +1,18 @@
+#!/bin/sh
+# Aturan versioning (lihat CLAUDE.md): commit yang mengubah app shell wajib menaikkan CACHE di sw.js tepat satu.
+# Aktifkan sekali per clone: git config core.hooksPath .githooks
+
+git diff --cached --name-only | grep -qxE 'index\.html|manifest\.json|icon-180\.png|sw\.js' || exit 0
+
+ver() { sed -n "s/.*kamera-overlay-v\([0-9][0-9]*\).*/\1/p" | head -n 1; }
+new=$(git show :sw.js 2>/dev/null | ver)
+old=$(git show HEAD:sw.js 2>/dev/null | ver)
+
+if [ -z "$new" ]; then
+  echo "pre-commit: CACHE 'kamera-overlay-vN' tidak ditemukan di sw.js yang di-stage." >&2
+  exit 1
+fi
+if [ -n "$old" ] && [ "$new" -ne $((old + 1)) ]; then
+  echo "pre-commit: file app shell berubah; naikkan CACHE di sw.js dari v$old ke v$((old + 1)) (sekarang v$new)." >&2
+  exit 1
+fi
