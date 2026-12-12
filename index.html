@@ -214,30 +214,57 @@ function classify(ref, px, w, h) {
     else ref.cand[k] = c;
     if (ref.shown[k] === 2) green++;
   }
-  const out = new Uint8ClampedArray(n * 4), COL = [[239, 68, 68], [250, 204, 21], [34, 197, 94]];
+  // Peta warna resolusi analisis (255 = bukan garis), dipertebal 3×3; hijau menimpa kuning menimpa merah.
+  const col = new Uint8Array(n).fill(255);
   for (let c = 0; c < 3; c++) for (let k = 0; k < ref.idx.length; k++) {
     if ((camLow ? 0 : ref.shown[k]) !== c) continue;
     const i = ref.idx[k];
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { // dilatasi 3×3
-      const o = 4 * (i + dy * w + dx);
-      out[o] = COL[c][0]; out[o + 1] = COL[c][1]; out[o + 2] = COL[c][2]; out[o + 3] = 255;
-    }
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) col[i + dy * w + dx] = c;
   }
-  return { out, camLow, score: camLow || !ref.idx.length ? 0 : Math.round(100 * green / ref.idx.length) };
+  return { col, camLow, score: camLow || !ref.idx.length ? 0 : Math.round(100 * green / ref.idx.length) };
+}
+
+// Garis referensi pada resolusi layar (hanya untuk tampilan halus) + indeks piksel analisis di bawah tiap pikselnya.
+function hiEdges(px, w, h, aw, ah) {
+  // Pertebal 3×3 (±1 pt di layar 2×) agar garis halus tetap terbaca; refEdges sudah menjauhi tepi 2 px.
+  const mask = new Uint8Array(w * h);
+  for (const i of refEdges(px, w, h).idx) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) mask[i + dy * w + dx] = 1;
+  const idx = [];
+  for (let i = 0; i < w * h; i++) if (mask[i]) idx.push(i);
+  const low = new Int32Array(idx.length);
+  for (let k = 0; k < idx.length; k++) {
+    const x = idx[k] % w, y = (idx[k] / w) | 0;
+    low[k] = ((y * ah / h) | 0) * aw + ((x * aw / w) | 0);
+  }
+  return { idx, low };
+}
+
+// Warnai garis resolusi layar dengan warna analisis di bawahnya. Hasil RGBA w×h.
+function paint(hi, col, w, h) {
+  const out = new Uint8ClampedArray(w * h * 4), COL = [[239, 68, 68], [250, 204, 21], [34, 197, 94]];
+  for (let k = 0; k < hi.idx.length; k++) {
+    const c = col[hi.low[k]];
+    if (c === 255) continue;
+    const o = hi.idx[k] * 4;
+    out[o] = COL[c][0]; out[o + 1] = COL[c][1]; out[o + 2] = COL[c][2]; out[o + 3] = 255;
+  }
+  return out;
 }
 
 function workerMain() {
-  let ref = null;
+  let ref = null, hi = null, hw = 0, hh = 0;
   onmessage = ({ data: m }) => {
     const px = new Uint8ClampedArray(m.buf);
     if (m.type === 'ref') {
       ref = refEdges(px, m.w, m.h);
+      hw = m.hw; hh = m.hh;
+      hi = hiEdges(new Uint8ClampedArray(m.hbuf), hw, hh, m.w, m.h);
       postMessage({ type: 'ref', ok: ref.idx.length >= m.w * m.h * 0.015 });
       return;
     }
     if (!ref) return postMessage({ type: 'frame', buf: null });
-    const r = classify(ref, px, m.w, m.h);
-    postMessage({ type: 'frame', buf: r.out.buffer, score: r.score, camLow: r.camLow }, [r.out.buffer]);
+    const r = classify(ref, px, m.w, m.h), out = paint(hi, r.col, hw, hh);
+    postMessage({ type: 'frame', buf: out.buffer, w: hw, h: hh, score: r.score, camLow: r.camLow }, [out.buffer]);
   };
 }
 
@@ -298,7 +325,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
-const VERSION = '1.3.0'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
+const VERSION = '1.3.1'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
@@ -470,7 +497,7 @@ function drawRef(ctx, src, W, H) {
   ctx.restore();
 }
 function applyTransform() { if (cur) { placeEl(refImg); placeEl(outImg); } }
-new ResizeObserver(applyTransform).observe(box);
+new ResizeObserver(() => { applyTransform(); prepMatch(); }).observe(box); // garis halus mengikuti ukuran layar
 
 const pts = new Map();
 let rawRot = 0, guideT;
@@ -545,10 +572,11 @@ function applyLock() {
   const b = $('lockBtn');
   b.setAttribute('aria-pressed', !!cur?.locked);
   b.innerHTML = svg(cur?.locked ? ICON.lock : ICON.unlock);
+  $('resetBtn').disabled = !!cur?.locked; // terkunci = posisi beku, termasuk dari Reset
 }
 $('lockBtn').onclick = () => { if (!cur) return; cur.locked = !cur.locked; applyLock(); saveRef(); };
 $('resetBtn').onclick = () => {
-  if (!cur) return;
+  if (!cur || cur.locked) return;
   cur.transform = { x: 0, y: 0, scale: 1, rotation: 0 };
   raw.x = raw.y = 0;
   snapAndGuide(box.clientWidth, box.clientHeight); // tanda posisi sudah pas, tampil sebentar
@@ -584,7 +612,7 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hold.addEventLi
 hold.oncontextmenu = e => e.preventDefault();
 
 // ---------- mode pencocokan garis (§6.4)
-const workerSrc = [gray, sobel, chamfer, refEdges, classify, workerMain].join('\n');
+const workerSrc = [gray, sobel, chamfer, refEdges, classify, hiEdges, paint, workerMain].join('\n');
 const consts = `const T_REF=${T_REF},T_CAM=${T_CAM},D_GREEN=${D_GREEN},D_YELLOW=${D_YELLOW};\n`;
 const worker = new Worker(URL.createObjectURL(new Blob([consts + workerSrc + '\nworkerMain();'], { type: 'text/javascript' })));
 const grab = canvas(AW, AH).getContext('2d', { willReadFrequently: true });
@@ -592,13 +620,18 @@ const matchCtx = matchCv.getContext('2d');
 let workerBusy = false, refOk = false;
 function prepMatch() {
   refOk = false;
-  matchCtx.clearRect(0, 0, AW, AH);
+  matchCtx.clearRect(0, 0, matchCv.width, matchCv.height);
   if (mode !== 'match' || !refBmp || gesturing) return;
   scoreEl.textContent = '…';
   grab.clearRect(0, 0, AW, AH);
   drawRef(grab, refBmp, AW, AH);
   const d = grab.getImageData(0, 0, AW, AH);
-  worker.postMessage({ type: 'ref', buf: d.data.buffer, w: AW, h: AH }, [d.data.buffer]);
+  // Salinan resolusi layar hanya untuk bentuk garis yang halus; warnanya tetap dari analisis 240×320.
+  const dpr = Math.min(2, devicePixelRatio || 1), hw = Math.round(box.clientWidth * dpr), hh = Math.round(box.clientHeight * dpr);
+  const hg = canvas(hw, hh).getContext('2d', { willReadFrequently: true });
+  drawRef(hg, refBmp, hw, hh);
+  const hd = hg.getImageData(0, 0, hw, hh);
+  worker.postMessage({ type: 'ref', buf: d.data.buffer, w: AW, h: AH, hbuf: hd.data.buffer, hw, hh }, [d.data.buffer, hd.data.buffer]);
 }
 worker.onmessage = ({ data }) => {
   if (data.type === 'ref') {
@@ -608,8 +641,9 @@ worker.onmessage = ({ data }) => {
   }
   workerBusy = false;
   if (!data.buf || mode !== 'match' || gesturing || !refOk) return;
-  matchCtx.putImageData(new ImageData(new Uint8ClampedArray(data.buf), AW, AH), 0, 0);
-  scoreEl.textContent = data.camLow ? 'Kamera kurang detail' : `${data.score}% hijau`;
+  if (matchCv.width !== data.w || matchCv.height !== data.h) { matchCv.width = data.w; matchCv.height = data.h; }
+  matchCtx.putImageData(new ImageData(new Uint8ClampedArray(data.buf), data.w, data.h), 0, 0);
+  scoreEl.textContent = data.camLow ? 'Kamera kurang detail' : `${data.score}%`;
 };
 function matchTick() {
   requestAnimationFrame(matchTick);

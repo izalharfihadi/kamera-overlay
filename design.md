@@ -105,7 +105,7 @@ Overlay adalah elemen `<img>` (atau `<canvas>` untuk outline) yang diposisikan a
   - 2 jari: zoom (rasio jarak) + putar (selisih sudut), titik tengah sebagai pivot.
 - Batas: scale 0,2–5. Rotasi bebas, snap ke kelipatan 90° jika dalam ±3°.
 - **Magnet + garis bantu** (v1.2.0): saat menggeser, pusat referensi ditarik ke pusat bingkai, dan tepinya ke tepi bingkai, jika dalam ±6 pt. Garis kuning `#ffd60a` muncul di tiap posisi yang pas: garis tegak di tengah/kiri/kanan, garis datar di tengah/atas/bawah. Garis hanya tampil selama jari menyentuh; setelah Reset tampil 1 s. Tepi hanya dinilai saat rotasi tepat kelipatan 90°. Zoom tidak dimagnet. Magnet dihitung dari posisi jari mentah, sehingga keluar dari magnet cukup menggeser > 6 pt.
-- **Kunci**: abaikan semua gestur pada overlay. Status kunci disimpan di IndexedDB.
+- **Kunci**: abaikan semua gestur pada overlay, dan nonaktifkan Reset (sejak v1.3.1). Status kunci disimpan di IndexedDB.
 - Tombol reset transform.
 - Simpan transform ke IndexedDB dengan debounce 300 ms setelah gestur berakhir.
 
@@ -190,9 +190,9 @@ function chamfer(edges, w, h, out /* Uint16Array */) {
 
 Optimasi yang diizinkan: karena ambang terbesar 8 px (24 satuan chamfer), nilai boleh dipotong di 25; tidak perlu jarak yang lebih jauh.
 
-**Render**: `<canvas>` 240×320 di atas video, diregangkan ke ukuran kontainer dengan CSS (`image-rendering: auto`), tanpa transform CSS (referensi sudah ditransformasi di langkah persiapan 1). Tiap piksel tepi diisi warnanya via `ImageData`, lalu `putImageData`. Garis dipertebal 1 px (dilatasi 3×3 saat render) agar terbaca di layar. Opacity mengikuti slider overlay.
+**Render** (sejak v1.3.1, garis halus): warna tetap dihitung di 240×320, tetapi bentuk garis diambil dari tepi referensi pada **resolusi layar** (ukuran kontainer × `devicePixelRatio`, maks 2×; ±678×904 di SE). Saat persiapan, referensi yang sudah ditransformasi juga dirender pada resolusi itu, Sobel dengan `T_REF` yang sama, lalu dipertebal 3×3 (±1 pt). Tiap piksel garis halus menyimpan indeks piksel analisis di bawahnya. Per frame, Worker mengirim peta warna analisis (dipertebal 3×3) dan mewarnai garis halus dari peta itu, lalu thread utama `putImageData` ke `<canvas>` seukuran layar. Piksel garis halus yang tidak punya warna analisis di bawahnya tidak digambar. Kecepatan analisis sama dengan versi 240×320 (diukur di Chromium desktop; belum diukur di SE). Opacity mengikuti slider overlay.
 
-**Skor**: persentase piksel tepi referensi yang hijau, ditampilkan sebagai angka kecil di pojok. Hanya informasi, tidak memblokir jepret.
+**Skor**: persentase piksel tepi referensi yang hijau, ditampilkan sebagai angka saja (mis. `20%`) di pojok kanan atas. Hanya informasi, tidak memblokir jepret.
 
 **Kondisi tidak bisa dinilai**: jika piksel tepi referensi < 1,5% area, tampilkan "Referensi kurang detail" dan nonaktifkan mode. Jika garis kamera < 1% area (gelap, polos, buram), semua garis tampil merah dengan pesan "Kamera kurang detail".
 

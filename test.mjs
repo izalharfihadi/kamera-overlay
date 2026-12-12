@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const core = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
-const { chamfer, refEdges, classify, goldenSpiral, snapGuides } =
-  new Function(core + 'return { chamfer, refEdges, classify, goldenSpiral, snapGuides };')();
+const { chamfer, refEdges, classify, goldenSpiral, snapGuides, hiEdges, paint } =
+  new Function(core + 'return { chamfer, refEdges, classify, goldenSpiral, snapGuides, hiEdges, paint };')();
 
 // Magnet garis bantu, bingkai 300×400.
 {
@@ -66,6 +66,22 @@ assert.equal(run(img()).r.camLow, true, 'kamera polos → kurang detail');
   const ref = refEdges(img({ ex: 120 }), W, H), cam = withNoise(img({ ex: 120 }));
   classify(ref, cam, W, H); assert.equal(ref.shown[0], 0);
   classify(ref, cam, W, H); assert.equal(ref.shown[0], 2);
+}
+// Garis halus resolusi layar (2×): bentuk dari referensi 480×640, warna dari analisis 240×320.
+{
+  const HW = 480, HH = 640, hpx = new Uint8ClampedArray(HW * HH * 4);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+    const o = 4 * (y * HW + x); hpx[o] = hpx[o + 1] = hpx[o + 2] = x < 240 ? 20 : 230; hpx[o + 3] = 255;
+  }
+  const hi = hiEdges(hpx, HW, HH, W, H);
+  assert.ok(hi.idx.length > 0);
+  for (let k = 0; k < hi.idx.length; k++) assert.ok(Math.abs((hi.idx[k] % HW) - 240) <= 2, 'garis halus tetap di x=240, tebal ±2 px');
+  const ref = refEdges(img({ ex: 120 }), W, H), cam = withNoise(img({ ex: 120 }));
+  let r; for (let i = 0; i < 3; i++) r = classify(ref, cam, W, H);
+  const out = paint(hi, r.col, HW, HH);
+  let green = 0, other = 0;
+  for (let i = 0; i < HW * HH; i++) if (out[i * 4 + 3]) (out[i * 4 + 1] === 197 ? green++ : other++);
+  assert.ok(green > 0 && other === 0, `garis halus hijau semua (hijau ${green}, lain ${other})`);
 }
 // Bingkai referensi (area transparan) tidak menjadi tepi.
 assert.equal(refEdges(img({ alpha: (x, y) => x > 40 && x < 200 && y > 40 && y < 280 ? 255 : 0 }), W, H).idx.length, 0);
