@@ -28,6 +28,7 @@ button:disabled{opacity:.4}
 #box{position:relative;width:min(100cqw,75cqh);height:min(100cqh,133.333cqw);overflow:hidden;isolation:isolate;touch-action:none;background:#111}
 #box>*{position:absolute}
 #video{inset:0;width:100%;height:100%;object-fit:contain}
+#video.mirror{transform:scaleX(-1)}
 .ov{left:0;top:0;max-width:none;transform-origin:0 0;will-change:transform;pointer-events:none}
 #match{inset:0;width:100%;height:100%;pointer-events:none}
 .hide .ov,.hide #match{visibility:hidden}
@@ -325,7 +326,7 @@ const $ = id => document.getElementById(id);
 const video = $('video'), box = $('box'), refImg = $('ref'), outImg = $('outline'), matchCv = $('match');
 const gridSvg = $('grid'), shutter = $('shutter'), scoreEl = $('score');
 const AW = 240, AH = 320;
-const VERSION = '1.3.1'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
+const VERSION = '1.3.2'; // harus sama dengan CACHE di sw.js (dicek pre-commit hook)
 
 // ---------- store
 const pref = {
@@ -409,6 +410,7 @@ async function openCamera() {
   if (my !== camToken || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
   stream = s;
   video.srcObject = s;
+  video.classList.toggle('mirror', facing === 'user');
   if (video.readyState < 1) await new Promise(r => video.addEventListener('loadedmetadata', r, { once: true }));
   await video.play().catch(() => {});
   // Belakang wajib 12 MP; depan cukup portrait 3:4 (overlay, pencocokan, dan gabungan mengandalkan 3:4).
@@ -651,7 +653,9 @@ function matchTick() {
   if (mode !== 'match' || !refOk || gesturing || workerBusy || !stream || video.readyState < 2) return;
   const vw = video.videoWidth, vh = video.videoHeight, k = Math.min(AW / vw, AH / vh);
   grab.fillStyle = '#000'; grab.fillRect(0, 0, AW, AH);
+  if (facing === 'user') grab.setTransform(-1, 0, 0, 1, AW, 0); // samakan dengan preview cermin
   grab.drawImage(video, (AW - vw * k) / 2, (AH - vh * k) / 2, vw * k, vh * k);
+  grab.setTransform(1, 0, 0, 1, 0, 0);
   const d = grab.getImageData(0, 0, AW, AH);
   workerBusy = true;
   worker.postMessage({ type: 'frame', buf: d.data.buffer, w: AW, h: AH }, [d.data.buffer]);
@@ -767,12 +771,15 @@ async function capture() {
     }
     if (!blob) src = await sharpestFrame().catch(() => null);
     let combo = null, w, h;
-    if (!blob || wantCombo) {
+    const mirror = facing === 'user'; // hasil = apa yang terlihat di preview cermin
+    if (!blob || wantCombo || mirror) {
       if (!src && blob) src = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       w = src ? src.width : video.videoWidth; h = src ? src.height : video.videoHeight;
       const c = canvas(w, h), ctx = c.getContext('2d');
+      if (mirror) ctx.setTransform(-1, 0, 0, 1, w, 0);
       ctx.drawImage(src || video, 0, 0, w, h); // tanpa src: jalur E dasar (satu frame video)
-      if (!blob) blob = await toBlob(c, 'image/jpeg', .95);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (!blob || mirror) blob = await toBlob(c, 'image/jpeg', .95);
       if (wantCombo) { drawOverlay(ctx, w, h); combo = await toBlob(c, 'image/jpeg', .95); }
       c.width = c.height = 0;
     }
